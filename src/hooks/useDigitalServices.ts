@@ -546,17 +546,56 @@ export const useDigitalServices = () => {
       environment: 'sandbox' | 'production';
       baseUrl?: string;
     }) => {
-      const { error } = await supabase
-        .from('digital_services_config')
-        .update({
-          api_key: payload.apiKey,
-          api_secret: payload.apiSecret,
-          api_environment: payload.environment,
-          api_base_url: payload.baseUrl || 'https://recargameya.com/api/v1/public',
-        })
-        .not('id', 'is', null);
+      const cleanKey = payload.apiKey.trim();
+      const cleanSecret = payload.apiSecret.trim();
+      const cleanUrl = (payload.baseUrl || 'https://recargameya.com/api/v1/public').trim();
 
-      if (error) throw new Error(error.message);
+      try {
+        const { error: rpcErr } = await (supabase.rpc as any)('save_digital_services_config', {
+          p_api_key: cleanKey,
+          p_api_secret: cleanSecret,
+          p_environment: payload.environment,
+          p_base_url: cleanUrl,
+        });
+        if (!rpcErr) return true;
+      } catch (_rpcErr) {
+        // Continuar con fallback directo
+      }
+
+      const { data: existing } = await supabase
+        .from('digital_services_config')
+        .select('id')
+        .limit(1)
+        .maybeSingle();
+
+      if (existing?.id) {
+        const { error } = await supabase
+          .from('digital_services_config')
+          .update({
+            api_key: cleanKey,
+            api_secret: cleanSecret,
+            api_environment: payload.environment,
+            api_base_url: cleanUrl,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', existing.id);
+
+        if (error) throw new Error(error.message);
+      } else {
+        const { error } = await supabase
+          .from('digital_services_config')
+          .insert({
+            api_key: cleanKey,
+            api_secret: cleanSecret,
+            api_environment: payload.environment,
+            api_base_url: cleanUrl,
+            default_recharge_commission_rate: 6.00,
+            default_bill_fixed_commission: 15.00,
+            is_active: true
+          });
+
+        if (error) throw new Error(error.message);
+      }
       return true;
     },
     onSuccess: () => {

@@ -67,6 +67,7 @@ export type StoreSettings = {
   shop_type?: string;
   use_delivery?: boolean;
   use_kitchen?: boolean;
+  use_digital_services?: boolean;
 
   // Payroll (Legacy/Payroll)
   afp_rate: number;
@@ -264,6 +265,7 @@ export const useStoreSettings = () => {
         timezone: 'America/Santo_Domingo',
         paper_size: 'carta',
         use_kitchen: false,
+        use_digital_services: true,
         use_thermal_printer: false,
         thermal_printer_name: null,
         show_barcode: false, 

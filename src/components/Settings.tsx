@@ -30,6 +30,7 @@ import BannerSettingsSection from '@/components/settings/BannerSettingsSection';
 import StoreHoursSection from '@/components/settings/StoreHoursSection';
 import { AiSettingsSection } from '@/components/settings/AiSettingsSection';
 import { PedidosYaSettingsSection } from '@/components/settings/PedidosYaSettingsSection';
+import { RecargameyaSettingsSection } from '@/components/settings/RecargameyaSettingsSection';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { InvoiceSequenceInput } from '@/components/settings/InvoiceSequenceInput';
@@ -181,6 +182,7 @@ const Settings = () => {
   const [shopType, setShopType] = useState('default');
   const [useDelivery, setUseDelivery] = useState<boolean>(true);
   const [useKitchen, setUseKitchen] = useState<boolean>(false);
+  const [useDigitalServices, setUseDigitalServices] = useState<boolean>(true);
   const [isLookingUpCompanyRnc, setIsLookingUpCompanyRnc] = useState(false);
 
   const handleLookupCompanyRnc = async () => {
@@ -286,6 +288,7 @@ const Settings = () => {
       setShopType(storeSettings.shop_type || 'default');
       setUseDelivery(storeSettings.use_delivery !== false);
       setUseKitchen(storeSettings.use_kitchen === true);
+      setUseDigitalServices(storeSettings.use_digital_services !== false);
     }
   }, [
     storeSettings?.invoice_prefix,
@@ -300,6 +303,7 @@ const Settings = () => {
     storeSettings?.shop_type,
     storeSettings?.use_delivery,
     storeSettings?.use_kitchen,
+    storeSettings?.use_digital_services,
     storeSettings?.show_barcode // NEW: Watch for changes
   ]);
 
@@ -504,6 +508,7 @@ const Settings = () => {
     shopType: string;
     useDelivery: boolean;
     useKitchen: boolean;
+    useDigitalServices: boolean;
   }
 
   const [savedSnapshot, setSavedSnapshot] = useState<SettingsSnapshot | null>(null);
@@ -521,6 +526,7 @@ const Settings = () => {
         shopType,
         useDelivery: storeSettings ? storeSettings.use_delivery !== false : true,
         useKitchen: storeSettings ? storeSettings.use_kitchen === true : false,
+        useDigitalServices: storeSettings ? storeSettings.use_digital_services !== false : true,
       });
       setIsSnapshotReady(true);
     }
@@ -574,9 +580,10 @@ const Settings = () => {
     return (
       shopType !== savedSnapshot.shopType ||
       useDelivery !== savedSnapshot.useDelivery ||
-      useKitchen !== savedSnapshot.useKitchen
+      useKitchen !== savedSnapshot.useKitchen ||
+      useDigitalServices !== savedSnapshot.useDigitalServices
     );
-  }, [shopType, useDelivery, useKitchen, savedSnapshot]);
+  }, [shopType, useDelivery, useKitchen, useDigitalServices, savedSnapshot]);
 
   const isDirty = Boolean(
     isCompanyDirty ||
@@ -610,6 +617,7 @@ const Settings = () => {
     setShopType(savedSnapshot.shopType);
     setUseDelivery(savedSnapshot.useDelivery);
     setUseKitchen(savedSnapshot.useKitchen);
+    setUseDigitalServices(savedSnapshot.useDigitalServices);
     if (savedSnapshot.companyInfo.logo) {
       setLogoPreview(savedSnapshot.companyInfo.logo);
     } else {
@@ -743,6 +751,7 @@ const Settings = () => {
             shop_type: shopType,
             use_delivery: useDelivery,
             use_kitchen: useKitchen,
+            use_digital_services: useDigitalServices,
           } as any)
         );
       }
@@ -2591,6 +2600,7 @@ const Settings = () => {
             notifications: mobileNotificationsSectionContent,
             cocina: mobileKitchenSectionContent,
             ai: mobileAiSectionContent,
+            recargas: <RecargameyaSettingsSection />,
             system: mobileSystemSectionContent,
             advanced: mobileAdvancedSectionContent,
           }}
@@ -2733,6 +2743,10 @@ const Settings = () => {
                     🛵 PedidosYa
                   </TabsTrigger>
                 )}
+                <TabsTrigger value="recargas" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all text-muted-foreground hover:bg-zinc-800/60 hover:text-foreground data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-sm flex items-center gap-1.5">
+                  <Smartphone className="h-3.5 w-3.5" />
+                  Recargas & Facturas
+                </TabsTrigger>
                 <TabsTrigger value="system" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all text-muted-foreground hover:bg-zinc-800/60 hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm">Apariencia</TabsTrigger>
                 <TabsTrigger value="advanced" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all text-muted-foreground hover:bg-zinc-800/60 hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm">Avanzado</TabsTrigger>
               </TabsList>
@@ -2785,6 +2799,25 @@ const Settings = () => {
                   />
                 </div>
               )}
+
+              {/* Recargas & Servicios Digitales toggle */}
+              <div className="flex items-center justify-between p-3.5 rounded-xl border bg-card">
+                <div className="flex items-center gap-3">
+                  <div className="h-9 w-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+                    <Smartphone className="h-4 w-4 text-emerald-400" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-sm">Recargas & Facturas (RecargameYa)</p>
+                    <p className="text-xs text-muted-foreground">
+                      {useDigitalServices ? 'Habilitado en POS y menú lateral' : 'Desactivado'}
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  checked={useDigitalServices}
+                  onCheckedChange={(checked) => setUseDigitalServices(checked)}
+                />
+              </div>
             </CardContent>
           </Card>
 
@@ -4485,6 +4518,11 @@ const Settings = () => {
             <PedidosYaSettingsSection userStore={userStore} />
           </TabsContent>
         )}
+
+        {/* Recargas Telefónicas & Facturas (RecargameYa) */}
+        <TabsContent value="recargas" className="space-y-6 mt-0">
+          <RecargameyaSettingsSection />
+        </TabsContent>
           </div>
         </Tabs>
       </div>

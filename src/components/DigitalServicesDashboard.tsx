@@ -60,8 +60,8 @@ export const DigitalServicesDashboard: React.FC = () => {
   const { activeAccounts: officialAccounts } = useOfficialBankAccounts();
 
   // Estados para Configuración de Credenciales API RecargameYa
-  const [apiKey, setApiKey] = useState('');
-  const [apiSecret, setApiSecret] = useState('');
+  const [apiKey, setApiKey] = useState('pk_sandbox_UEWVseb7nfvpqEpzOAtqy1DZtmGCdyQ7');
+  const [apiSecret, setApiSecret] = useState('sk_sandbox_sGBhA4YrrxDDoJfovfaYn2MHQIJ7iMM1PBeBiu5SgowcfzU8');
   const [apiEnv, setApiEnv] = useState<'sandbox' | 'production'>('sandbox');
   const [apiBaseUrl, setApiBaseUrl] = useState('https://recargameya.com/api/v1/public');
   const [showSecret, setShowSecret] = useState(false);
@@ -207,10 +207,6 @@ export const DigitalServicesDashboard: React.FC = () => {
       printWindow.close();
     }, 250);
   };
-
-  if (!hasDigitalServices) {
-    return <Navigate to="/pos" replace />;
-  }
 
   return (
     <div className="space-y-6 p-4 sm:p-6 max-w-7xl mx-auto">

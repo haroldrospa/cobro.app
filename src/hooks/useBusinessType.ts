@@ -60,8 +60,11 @@ export const useBusinessType = () => {
     const hasPedidosYa = !isServices;
 
     // Servicios Digitales (recargas telefónicas y pago de servicios/facturas):
-    // Exclusivo para tiendas y supermercados. Deshabilitado para Restaurantes y Empresas de Servicios.
-    const hasDigitalServices = !isRestaurant && !isServices;
+    // Activo por defecto para que cualquier tipo de negocio pueda vender recargas y pagar facturas.
+    // Puede deshabilitarse o habilitarse explícitamente desde Configuración -> Recargas & Facturas.
+    const hasDigitalServices = settings?.use_digital_services !== undefined
+        ? settings.use_digital_services === true
+        : true;
 
     // Kitchen order step should be skipped when kitchen is not active
     const skipKitchenStep = !hasKitchenDisplay;

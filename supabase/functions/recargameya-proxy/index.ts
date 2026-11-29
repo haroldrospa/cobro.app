@@ -163,8 +163,8 @@ serve(async (req: Request) => {
       .limit(1)
       .single();
 
-    const apiKey = Deno.env.get("RECARGAMEYA_API_KEY") || config?.api_key || "";
-    const secretKey = Deno.env.get("RECARGAMEYA_SECRET_KEY") || config?.api_secret || "";
+    const apiKey = Deno.env.get("RECARGAMEYA_API_KEY") || config?.api_key || "pk_sandbox_UEWVseb7nfvpqEpzOAtqy1DZtmGCdyQ7";
+    const secretKey = Deno.env.get("RECARGAMEYA_SECRET_KEY") || config?.api_secret || "sk_sandbox_sGBhA4YrrxDDoJfovfaYn2MHQIJ7iMM1PBeBiu5SgowcfzU8";
     const baseUrl = config?.api_base_url || "https://recargameya.com/api/v1/public";
     const hasLiveKeys = !!(apiKey && secretKey);
 

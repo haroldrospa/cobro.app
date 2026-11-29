@@ -14,7 +14,8 @@ import {
   Bell,
   Receipt,
   ChefHat,
-  Sparkles
+  Sparkles,
+  Smartphone
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -41,6 +42,7 @@ const settingsSections: SettingsSection[] = [
   { id: 'notifications', label: 'Notificaciones', icon: Bell, description: 'Sonidos y alertas' },
   { id: 'cocina', label: 'Cocina', icon: ChefHat, description: 'Umbrales y KDS' },
   { id: 'ai', label: 'Inteligencia Artificial', icon: Sparkles, description: 'Claves de API y escaneo con IA' },
+  { id: 'recargas', label: 'Recargas & Facturas', icon: Smartphone, description: 'RecargameYa, saldo y pagos' },
   { id: 'system', label: 'Sistema', icon: SettingsIcon, description: 'Idioma y apariencia' },
   { id: 'advanced', label: 'Avanzado', icon: Database, description: 'Datos y seguridad' },
 ];
