@@ -20,6 +20,17 @@ export interface CloseDayStats {
     profitMargin?: number;
 }
 
+export interface CloseDayMovementItem {
+    id?: string;
+    type: 'deposit' | 'withdrawal' | 'income' | string;
+    amount: number;
+    reason?: string;
+    created_at?: string;
+    profile?: {
+        full_name?: string;
+    } | string;
+}
+
 export interface CloseDayData {
     stats: CloseDayStats;
     actualCash: number;
@@ -29,6 +40,7 @@ export interface CloseDayData {
     closedAt: string;
     openedBy?: string;
     closedBy?: string;
+    movements?: CloseDayMovementItem[];
 }
 
 export const generateCloseDayPDF = async (
@@ -60,10 +72,11 @@ export const generateCloseDayPDF = async (
         const thermalMargin = 4;
         const thermalContentW = rollWidth - (thermalMargin * 2);
 
+        const estimatedHeight = Math.max(280, 210 + (data.movements?.length || 0) * 9);
         const doc = new jsPDF({
             orientation: 'p',
             unit: 'mm',
-            format: [rollWidth, 297]
+            format: [rollWidth, estimatedHeight]
         });
 
         let curY = 6;
@@ -189,6 +202,45 @@ export const generateCloseDayPDF = async (
         doc.text("DIFERENCIA:", thermalMargin + 2, curY + 8.5);
         doc.text(diffStatus, rollWidth - thermalMargin - 2, curY + 8.5, { align: 'right' });
         curY += 14;
+
+        // Detalle de Movimientos de Caja (Thermal)
+        if (data.movements && data.movements.length > 0) {
+            doc.setDrawColor(0, 0, 0);
+            doc.line(thermalMargin, curY, rollWidth - thermalMargin, curY);
+            curY += 3.5;
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(8);
+            doc.setTextColor(0, 0, 0);
+            doc.text(`DETALLE DE MOVIMIENTOS (${data.movements.length})`, rollWidth / 2, curY, { align: 'center' });
+            curY += 4;
+
+            data.movements.forEach(m => {
+                const isDep = m.type === 'deposit' || m.type === 'income';
+                const timeStr = m.created_at ? format(new Date(m.created_at), 'hh:mm a', { locale: es }) : '';
+                const sign = isDep ? '+' : '-';
+
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(7);
+                if (isDep) {
+                    doc.setTextColor(5, 150, 105);
+                    doc.text(`[ENTRADA] ${timeStr}`, thermalMargin, curY);
+                    doc.text(`+RD$ ${fmt(m.amount)}`, rollWidth - thermalMargin, curY, { align: 'right' });
+                } else {
+                    doc.setTextColor(225, 29, 72);
+                    doc.text(`[SALIDA] ${timeStr}`, thermalMargin, curY);
+                    doc.text(`-RD$ ${fmt(m.amount)}`, rollWidth - thermalMargin, curY, { align: 'right' });
+                }
+                curY += 3.2;
+
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(6.5);
+                doc.setTextColor(60, 60, 60);
+                const reasonText = (m.reason || (isDep ? 'Entrada de caja' : 'Salida de caja')).substring(0, 35);
+                doc.text(reasonText, thermalMargin + 1, curY);
+                curY += 3.8;
+            });
+            curY += 1.5;
+        }
 
         // Other Sales
         doc.setTextColor(0, 0, 0);
@@ -470,6 +522,85 @@ export const generateCloseDayPDF = async (
     doc.text(diffStatus, rightX - 5, currentY + 10.5, { align: 'right' });
 
     currentY += bannerH + 3.5;
+
+    // --- DETALLE DE MOVIMIENTOS DE CAJA (CARTA) ---
+    if (data.movements && data.movements.length > 0) {
+        const movBody = data.movements.map(m => {
+            const isDep = m.type === 'deposit' || m.type === 'income';
+            const timeStr = m.created_at ? format(new Date(m.created_at), 'hh:mm a', { locale: es }) : '--:--';
+            const userStr = (typeof m.profile === 'object' && m.profile !== null)
+                ? (m.profile as any).full_name || '-'
+                : (typeof m.profile === 'string' ? m.profile : '-');
+            const sign = isDep ? '+' : '-';
+            return [
+                timeStr,
+                isDep ? 'ENTRADA' : 'SALIDA',
+                m.reason || (isDep ? 'Entrada de caja' : 'Salida de caja'),
+                userStr,
+                `${sign}$${fmt(m.amount)}`
+            ];
+        });
+
+        autoTable(doc, {
+            startY: currentY,
+            margin: { left: margin, right: margin },
+            head: [['Hora', 'Tipo', `Detalle de Movimientos de Caja (${data.movements.length})`, 'Responsable', 'Monto (RD$)']],
+            body: movBody,
+            foot: [[
+                'TOTAL MOVIMIENTOS',
+                '',
+                `Entradas: +$${fmt(data.stats.deposits)} | Salidas: -$${fmt(data.stats.withdrawals)}`,
+                '',
+                `${(data.stats.deposits - data.stats.withdrawals) >= 0 ? '+' : '-'}$${fmt(Math.abs(data.stats.deposits - data.stats.withdrawals))}`
+            ]],
+            theme: 'plain',
+            headStyles: {
+                fillColor: [248, 250, 252],
+                textColor: [15, 23, 42],
+                fontStyle: 'bold',
+                fontSize: 8,
+                cellPadding: 2
+            },
+            footStyles: {
+                fillColor: [248, 250, 252],
+                textColor: [15, 23, 42],
+                fontStyle: 'bold',
+                fontSize: 8.5,
+                cellPadding: 2.2,
+                lineWidth: { top: 0.4 },
+                lineColor: [226, 232, 240]
+            },
+            styles: {
+                fontSize: 8,
+                cellPadding: 1.8,
+                lineColor: [241, 245, 249],
+                lineWidth: { bottom: 0.15 }
+            },
+            columnStyles: {
+                0: { cellWidth: 20, font: 'courier', textColor: [100, 116, 139] },
+                1: { cellWidth: 22, fontStyle: 'bold' },
+                2: { cellWidth: 'auto', textColor: [30, 41, 59] },
+                3: { cellWidth: 35, textColor: [100, 116, 139] },
+                4: { cellWidth: 32, halign: 'right', fontStyle: 'bold', font: 'courier' }
+            },
+            didParseCell: (hookData) => {
+                if (hookData.section === 'body') {
+                    if (hookData.column.index === 1 || hookData.column.index === 4) {
+                        const rowRaw = hookData.row.raw as string[];
+                        const isDep = rowRaw && rowRaw[1] === 'ENTRADA';
+                        if (isDep) {
+                            hookData.cell.styles.textColor = [5, 150, 105];
+                        } else {
+                            hookData.cell.styles.textColor = [225, 29, 72];
+                        }
+                    }
+                }
+            }
+        });
+
+        // @ts-ignore
+        currentY = (doc as any).lastAutoTable.finalY + 3.5;
+    }
 
     // --- 5. RESUMEN GENERAL DE VENTAS (TODAS LAS FORMAS) ---
     const salesBody: any[] = [

@@ -175,6 +175,27 @@ export const generateCloseDayHTML = (
                     ${data.stats.withdrawals > 0 ? `<div class="row"><span>(-) Salidas de Caja:</span><span class="font-mono">RD$ ${fmt(data.stats.withdrawals)}</span></div>` : ''}
                     ${data.stats.totalRefunds > 0 ? `<div class="row"><span>(-) Devoluciones:</span><span class="font-mono">RD$ ${fmt(data.stats.totalRefunds)}</span></div>` : ''}
 
+                    ${(data.movements && data.movements.length > 0) ? `
+                        <div class="divider"></div>
+                        <div class="text-center font-bold" style="font-size: 10.5px; text-transform: uppercase; margin-bottom: 3px;">
+                            DETALLE DE MOVIMIENTOS (${data.movements.length})
+                        </div>
+                        ${data.movements.map(m => {
+                            const isDep = m.type === 'deposit';
+                            const mTime = m.created_at ? format(new Date(m.created_at), 'hh:mm a', { locale: es }) : '';
+                            const mDesc = m.reason || m.description || (isDep ? 'Entrada' : 'Salida');
+                            return `
+                                <div style="margin-bottom: 3px; font-size: 10px;">
+                                    <div class="row" style="font-weight: 600;">
+                                        <span>${mTime ? `[${mTime}] ` : ''}${isDep ? '(+) ENTRADA' : '(-) SALIDA'}</span>
+                                        <span class="font-mono" style="color: ${isDep ? '#059669' : '#dc2626'};">${isDep ? '+' : '-'}RD$ ${fmt(m.amount)}</span>
+                                    </div>
+                                    <div class="row-sub" style="font-size: 9.5px; color: #555555;">${mDesc}</div>
+                                </div>
+                            `;
+                        }).join('')}
+                    ` : ''}
+
                     <div class="divider"></div>
 
                     <div class="row font-bold" style="font-size: 12px;">
@@ -541,6 +562,50 @@ export const generateCloseDayHTML = (
                         </tfoot>
                     </table>
                 </div>
+
+                ${(data.movements && data.movements.length > 0) ? `
+                    <!-- DETALLE DE MOVIMIENTOS -->
+                    <div class="table-box">
+                        <div class="table-header" style="display: flex; justify-content: space-between; align-items: center;">
+                            <span>Detalle de Movimientos de Caja (Entradas y Salidas)</span>
+                            <span style="font-size: 10px; font-weight: 600; color: #64748b;">${data.movements.length} registro(s)</span>
+                        </div>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width: 85px;">Hora</th>
+                                    <th style="width: 100px;">Tipo</th>
+                                    <th>Concepto / Motivo</th>
+                                    <th style="width: 130px;">Responsable</th>
+                                    <th class="text-right" style="width: 120px;">Monto (RD$)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${data.movements.map(m => {
+                                    const isDep = m.type === 'deposit';
+                                    const mTime = m.created_at ? format(new Date(m.created_at), 'hh:mm a', { locale: es }) : '-';
+                                    const mDesc = m.reason || m.description || '-';
+                                    const mCashier = m.cashier_name || m.created_by || '-';
+                                    return `
+                                        <tr>
+                                            <td class="font-mono" style="font-size: 11px;">${mTime}</td>
+                                            <td>
+                                                <span style="font-weight: 700; font-size: 9.5px; padding: 2px 6px; border-radius: 4px; background: ${isDep ? '#ecfdf5' : '#fef2f2'}; color: ${isDep ? '#059669' : '#dc2626'};">
+                                                    ${isDep ? 'ENTRADA' : 'SALIDA'}
+                                                </span>
+                                            </td>
+                                            <td>${mDesc}</td>
+                                            <td style="font-size: 11px; color: #64748b;">${mCashier}</td>
+                                            <td class="text-right font-mono font-bold" style="color: ${isDep ? '#059669' : '#dc2626'};">
+                                                ${isDep ? '+' : '-'}$${fmt(m.amount)}
+                                            </td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                ` : ''}
 
                 <!-- CUADRE DE CAJA BANNER -->
                 <div class="cuadre-card">

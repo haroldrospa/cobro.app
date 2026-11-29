@@ -20,7 +20,8 @@ import CashCountDialog from './CashCountDialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Checkbox } from '@/components/ui/checkbox';
 import { usePrintSettings } from '@/hooks/usePrintSettings';
-import { generateCloseDayPDF, CloseDayData } from '@/utils/closeDayPdfGenerator';
+import { generateCloseDayPDF, CloseDayData, CloseDayMovementItem } from '@/utils/closeDayPdfGenerator';
+import { fetchSessionMovements } from '@/hooks/useBankClosings';
 import { CloseDayPreviewDialog } from './CloseDayPreviewDialog';
 import { supabase } from '@/integrations/supabase/client';
 import { useUserStore } from '@/hooks/useUserStore';
@@ -475,6 +476,15 @@ const CloseDayDialog: React.FC<CloseDayDialogProps> = ({ isOpen, onClose, onGoTo
                 || currentUserProfile?.full_name 
                 || 'Desconocido';
 
+            const mappedSessionMovements: CloseDayMovementItem[] = (sessionMovements || []).map(m => ({
+                id: m.id,
+                type: m.type as 'deposit' | 'withdrawal',
+                amount: Number(m.amount) || 0,
+                reason: m.reason || '',
+                created_at: m.created_at,
+                cashier_name: m.profile?.full_name || ''
+            }));
+
             const closedData: CloseDayData = {
                 stats,
                 actualCash: parseFloat(actualCash) || 0,
@@ -483,7 +493,8 @@ const CloseDayDialog: React.FC<CloseDayDialogProps> = ({ isOpen, onClose, onGoTo
                 openedAt: displayedSession.opened_at,
                 closedAt: new Date().toISOString(),
                 openedBy: openerName,
-                closedBy: userData?.full_name || 'Usuario Actual'
+                closedBy: userData?.full_name || 'Usuario Actual',
+                movements: mappedSessionMovements
             };
 
             if (downloadPdf) {
@@ -526,6 +537,15 @@ const CloseDayDialog: React.FC<CloseDayDialogProps> = ({ isOpen, onClose, onGoTo
             || currentUserProfile?.full_name 
             || 'Desconocido';
 
+        const mappedSessionMovements: CloseDayMovementItem[] = (sessionMovements || []).map(m => ({
+            id: m.id,
+            type: m.type as 'deposit' | 'withdrawal',
+            amount: Number(m.amount) || 0,
+            reason: m.reason || '',
+            created_at: m.created_at,
+            cashier_name: m.profile?.full_name || ''
+        }));
+
         setPreviewData({
             stats,
             actualCash: parseFloat(actualCash) || 0,
@@ -534,7 +554,8 @@ const CloseDayDialog: React.FC<CloseDayDialogProps> = ({ isOpen, onClose, onGoTo
             openedAt: displayedSession.opened_at,
             closedAt: new Date().toISOString(),
             openedBy: openerName,
-            closedBy: userData?.full_name || 'Usuario Actual'
+            closedBy: userData?.full_name || 'Usuario Actual',
+            movements: mappedSessionMovements
         });
         setIsPreviewFinalized(false);
         setIsPreviewOpen(true);
@@ -554,7 +575,25 @@ const CloseDayDialog: React.FC<CloseDayDialogProps> = ({ isOpen, onClose, onGoTo
         await handleCloseDay();
     };
 
-    const handlePreviewHistoryClosing = (closing: any) => {
+    const handlePreviewHistoryClosing = async (closing: any) => {
+        let historyMovements: CloseDayMovementItem[] = [];
+        const storeId = userData?.id || closing.store_id;
+        if (storeId && closing.opened_at) {
+            try {
+                const rawMovements = await fetchSessionMovements(storeId, closing.opened_at, closing.closed_at);
+                historyMovements = (rawMovements || []).map((m: any) => ({
+                    id: m.id,
+                    type: m.type as 'deposit' | 'withdrawal',
+                    amount: Number(m.amount) || 0,
+                    reason: m.reason || m.description || '',
+                    created_at: m.created_at,
+                    cashier_name: m.profile?.full_name || m.cashier_name || ''
+                }));
+            } catch (err) {
+                console.error('Error fetching movements for history closing preview:', err);
+            }
+        }
+
         const totalSales = (closing.total_sales_cash || 0) + (closing.total_sales_card || 0) + (closing.total_sales_transfer || 0) + (closing.total_sales_other || 0);
         const historyStats = {
             salesCount: 0,
@@ -582,7 +621,8 @@ const CloseDayDialog: React.FC<CloseDayDialogProps> = ({ isOpen, onClose, onGoTo
             openedAt: closing.opened_at,
             closedAt: closing.closed_at || closing.opened_at,
             openedBy: closing.opener?.full_name || 'N/A',
-            closedBy: closing.closer?.full_name || closing.opener?.full_name || 'N/A'
+            closedBy: closing.closer?.full_name || closing.opener?.full_name || 'N/A',
+            movements: historyMovements
         });
         setIsPreviewFinalized(true);
         setIsPreviewOpen(true);
@@ -1291,7 +1331,11 @@ const CloseDayDialog: React.FC<CloseDayDialogProps> = ({ isOpen, onClose, onGoTo
                                             </TableRow>
                                         ) : (
                                             history.filter(h => h.status === 'closed').map((closing: any) => (
-                                                <TableRow key={closing.id} className="border-border/30 hover:bg-muted/30 transition-colors">
+                                                <TableRow 
+                                                    key={closing.id} 
+                                                    className="border-border/30 hover:bg-muted/30 transition-colors cursor-pointer"
+                                                    onClick={() => handlePreviewHistoryClosing(closing)}
+                                                >
                                                     <TableCell className="py-2.5">
                                                         <div className="flex flex-col">
                                                             <span className="text-foreground font-bold text-xs">{closing.closed_at ? formatSafe(closing.closed_at, 'dd MMM, yyyy', { fallback: '-' }) : '-'}</span>

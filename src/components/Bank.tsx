@@ -165,6 +165,14 @@ export default function Bank() {
         closedAt: session.closed_at || new Date().toISOString(),
         openedBy: session.opener?.full_name,
         closedBy: session.closer?.full_name,
+        movements: (movements || []).map((m: any) => ({
+          id: m.id,
+          type: m.type as 'deposit' | 'withdrawal',
+          amount: Number(m.amount) || 0,
+          reason: m.reason || m.description || '',
+          created_at: m.created_at,
+          cashier_name: m.user?.full_name || m.profile?.full_name || ''
+        }))
       });
       doc.save(`Cierre_${format(new Date(session.opened_at), 'yyyyMMdd_HHmm')}.pdf`);
     } catch (err) {
