@@ -232,11 +232,6 @@ const POSContent: React.FC = () => {
   const applyLegalTipRef = useRef(applyLegalTip);
   applyLegalTipRef.current = applyLegalTip;
 
-  useEffect(() => {
-    if (!isServices && storeSettings?.apply_legal_tip_default !== undefined) {
-      setApplyLegalTip(storeSettings.apply_legal_tip_default === true);
-    }
-  }, [storeSettings?.apply_legal_tip_default, isServices]);
   const [showDailySalesDialog, setShowDailySalesDialog] = useState(false);
   const [showRefundDialog, setShowRefundDialog] = useState(false);
   const [showCashMovementsDialog, setShowCashMovementsDialog] = useState(false);
@@ -581,6 +576,12 @@ const POSContent: React.FC = () => {
       setCreditDays(Number(storeSettings.payment_terms));
     }
   }, [storeSettings?.payment_terms]);
+
+  useEffect(() => {
+    if (!isServices && storeSettings?.apply_legal_tip_default !== undefined) {
+      setApplyLegalTip(storeSettings.apply_legal_tip_default === true);
+    }
+  }, [storeSettings?.apply_legal_tip_default, isServices]);
 
   const selectedInvoiceTypeData = invoiceTypes.find(t => t.id === selectedInvoiceType);
   const mappedInvoiceTypeCode = React.useMemo(() => {
