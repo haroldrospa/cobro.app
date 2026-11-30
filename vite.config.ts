@@ -82,6 +82,15 @@ export default defineConfig(({ mode }) => ({
           'Referer': 'https://api.alanube.co'
         },
         rewrite: (path) => path.replace(/^\/api-alanube-prod/, '')
+      },
+      '/api-recargameya': {
+        target: 'https://recargameya.com/api/v1/public',
+        changeOrigin: true,
+        headers: {
+          'Origin': 'https://recargameya.com',
+          'Referer': 'https://recargameya.com'
+        },
+        rewrite: (path) => path.replace(/^\/api-recargameya/, '')
       }
     }
   },
