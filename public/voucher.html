@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CobroApp - Voucher Publicitario para Comercios</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #090d16;
+      --card-bg: #111827;
+      --primary: #10b981;
+      --primary-glow: rgba(16, 185, 129, 0.25);
+      --primary-light: #34d399;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      background: #020617;
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 24px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .voucher-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg);
+      border: 1.5px solid rgba(16, 185, 129, 0.35);
+      border-radius: 28px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 35px var(--primary-glow);
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Fondo ambiental sutil */
+    .voucher-card::before {
+      content: '';
+      position: absolute;
+      top: -120px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 320px;
+      height: 320px;
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.2) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .header {
+      padding: 32px 28px 20px;
+      text-align: center;
+      position: relative;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary-light);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 16px;
+    }
+
+    .brand-logo-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .brand-logo {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 20px -5px rgba(16, 185, 129, 0.5);
+    }
+
+    .brand-logo svg {
+      width: 26px;
+      height: 26px;
+      color: #fff;
+    }
+
+    .brand-title {
+      font-size: 32px;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      background: linear-gradient(180deg, #ffffff 40%, #cbd5e1 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-title span {
+      background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .headline {
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.35;
+      color: #f1f5f9;
+      margin-bottom: 6px;
+    }
+
+    .subheadline {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    /* Grid de Beneficios Clave */
+    .benefits-grid {
+      padding: 8px 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .benefit-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 12px 14px;
+      border-radius: 16px;
+      transition: all 0.2s ease;
+    }
+
+    .benefit-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--primary-light);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 15px;
+    }
+
+    .benefit-content h4 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 2px;
+    }
+
+    .benefit-content p {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* Línea divisoria tipo ticket troquelado */
+    .ticket-divider {
+      position: relative;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      margin: 4px 0;
+    }
+
+    .ticket-divider::before,
+    .ticket-divider::after {
+      content: '';
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      background: #020617;
+      border-radius: 50%;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 2;
+    }
+
+    .ticket-divider::before {
+      left: -11px;
+      box-shadow: inset -2px 0 0 rgba(16, 185, 129, 0.35);
+    }
+
+    .ticket-divider::after {
+      right: -11px;
+      box-shadow: inset 2px 0 0 rgba(16, 185, 129, 0.35);
+    }
+
+    .dashed-line {
+      width: 100%;
+      border-top: 2px dashed rgba(255, 255, 255, 0.15);
+    }
+
+    /* Sección de Voucher de Regalo */
+    .voucher-bottom {
+      padding: 18px 24px 26px;
+      background: rgba(16, 185, 129, 0.04);
+      text-align: center;
+    }
+
+    .voucher-offer-badge {
+      display: inline-block;
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      padding: 4px 12px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+    }
+
+    .offer-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 4px;
+    }
+
+    .offer-title span {
+      color: var(--primary-light);
+    }
+
+    .offer-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+    }
+
+    .contact-cta {
+      background: #10b981;
+      color: #020617;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 13px 20px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      text-decoration: none;
+      box-shadow: 0 10px 20px -6px rgba(16, 185, 129, 0.6);
+      transition: transform 0.15s ease;
+    }
+
+    .contact-cta:hover {
+      transform: translateY(-2px);
+    }
+
+    .contact-extra {
+      margin-top: 14px;
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .contact-extra span {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Acciones en pantalla (Ocultas al imprimir) */
+    .print-bar {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(17, 24, 39, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(12px);
+      padding: 8px 16px;
+      border-radius: 999px;
+      display: flex;
+      gap: 10px;
+      z-index: 999;
+      box-shadow: 0 15px 30px rgba(0, 0, 0, 0.6);
+    }
+
+    .print-btn {
+      background: #10b981;
+      color: #020617;
+      border: none;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    @media print {
+      body {
+        background: #fff;
+        padding: 0;
+      }
+      .print-bar {
+        display: none !important;
+      }
+      .voucher-card {
+        border: 1.5px solid #10b981;
+        box-shadow: none;
+        max-width: 380px;
+        margin: 0 auto;
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="voucher-card">
+    <!-- Encabezado y Marca -->
+    <div class="header">
+      <div class="brand-badge">
+        ✨ Sistema POS #1 en RD
+      </div>
+      <div class="brand-logo-wrap">
+        <div class="brand-logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="20" height="14" x="2" y="5" rx="2"></rect>
+            <line x1="2" x2="22" y1="10" y2="10"></line>
+          </svg>
+        </div>
+        <h1 class="brand-title">Cobro<span>App</span></h1>
+      </div>
+      <h2 class="headline">Controla tu negocio y vende más desde el primer día</h2>
+      <p class="subheadline">Factura rápido, controla tus ganancias y gana dinero extra con recargas y pagos de facturas.</p>
+    </div>
+
+    <!-- 4 Beneficios de Alto Impacto para Negocios -->
+    <div class="benefits-grid">
+      <div class="benefit-item">
+        <div class="benefit-icon">⚡</div>
+        <div class="benefit-content">
+          <h4>Facturación y Cobro Ultra Rápido</h4>
+          <p>Usa tu celular, tablet o PC. Imprime tickets térmicos o envía comprobantes por WhatsApp.</p>
+        </div>
+      </div>
+
+      <div class="benefit-item">
+        <div class="benefit-icon">📊</div>
+        <div class="benefit-content">
+          <h4>Control de Inventario y Cuadre de Caja</h4>
+          <p>Conoce exactamente cuánto vendiste hoy, evita pérdidas y revisa tus cierres de turno.</p>
+        </div>
+      </div>
+
+      <div class="benefit-item">
+        <div class="benefit-icon">📲</div>
+        <div class="benefit-content">
+          <h4>Venta de Recargas Móviles y Facturas</h4>
+          <p>Gana comisiones vendiendo Claro, Altice, Viva, Luz Prepago (Edesur/Edenorte) y facturas.</p>
+        </div>
+      </div>
+
+      <div class="benefit-item">
+        <div class="benefit-icon">📝</div>
+        <div class="benefit-content">
+          <h4>Control de Fiados y Cuentas por Cobrar</h4>
+          <p>Anota deudas de clientes con recordatorios claros de pago para que nunca pierdas dinero.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Troquelado de Ticket / Voucher -->
+    <div class="ticket-divider">
+      <div class="dashed-line"></div>
+    </div>
+
+    <!-- Cupón / Oferta Especial de Demostración -->
+    <div class="voucher-bottom">
+      <div class="voucher-offer-badge">🎁 CUPÓN DE PRUEBA GRATIS</div>
+      <h3 class="offer-title">15 Días de Prueba <span>100% Gratis</span></h3>
+      <p class="offer-desc">Presenta este cupón o escríbenos para instalarte CobroApp hoy mismo en tu negocio sin ningún compromiso.</p>
+
+      <a href="https://wa.me/18099175744?text=Hola,%20recibí%20el%20voucher%20de%20CobroApp%20y%20quiero%20probarlo%20en%20mi%20negocio" target="_blank" class="contact-cta">
+        <span>📲 Solicitar Demostración Gratis</span>
+      </a>
+
+      <div class="contact-extra">
+        <span>📞 809-917-5744</span>
+        <span>•</span>
+        <span>🇩🇴 República Dominicana</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Barra Flotante de Impresión -->
+  <div class="print-bar">
+    <button class="print-btn" onclick="window.print()">
+      🖨️ Imprimir Voucher / Guardar PDF
+    </button>
+  </div>
+
+</body>
+</html>
