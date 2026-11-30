@@ -39,9 +39,13 @@ import {
   SendHorizontal,
   Percent,
   PlusCircle,
-  Clock
+  Clock,
+  ArrowLeft,
+  Banknote,
+  Check
 } from 'lucide-react';
 import { useDigitalServices } from '@/hooks/useDigitalServices';
+import { useCustomers } from '@/hooks/useCustomers';
 import { DigitalServiceType } from '@/types/digitalServices';
 import { cn } from '@/lib/utils';
 import { useStoreSettings } from '@/hooks/useStoreSettings';
@@ -206,6 +210,7 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
     getRemittanceRate,
   } = useDigitalServices();
   const { data: storeSettings } = useStoreSettings();
+  const { data: customers = [] } = useCustomers();
 
   const [activeTab, setActiveTab] = useState<DigitalServiceType>('recharge');
   const [selectedCarrier, setSelectedCarrier] = useState<string>('claro');
@@ -220,6 +225,14 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
   const [isQuerying, setIsQuerying] = useState(false);
   const [queriedInfo, setQueriedInfo] = useState<any | null>(null);
   const [remittanceRate, setRemittanceRate] = useState<number>(2.25);
+
+  // Estados para Confirmación de Venta y Métodos de Pago
+  const [showConfirmStep, setShowConfirmStep] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'transfer' | 'credit'>('cash');
+  const [cashReceived, setCashReceived] = useState<string>('');
+  const [paymentReference, setPaymentReference] = useState<string>('');
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
+  const [creditCustomerName, setCreditCustomerName] = useState<string>('');
 
   // Estados para recarga y auditoría de billetera
   const [showTopUpDialog, setShowTopUpDialog] = useState(false);
@@ -312,6 +325,26 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
 
   const hasEnoughBalance = balance >= estimatedCost;
 
+  // Estados computados de cobro en efectivo y cambio
+  const cashReceivedNum = parseFloat(cashReceived) || 0;
+  const changeDue = Math.max(0, cashReceivedNum - numericAmount);
+  const isCashInsufficient = paymentMethod === 'cash' && cashReceivedNum < numericAmount;
+
+  // Sugerencias inteligentes de efectivo
+  const suggestedCashAmounts = useMemo(() => {
+    const set = new Set<number>();
+    set.add(numericAmount); // Monto exacto siempre primero
+    const standardBills = [50, 100, 200, 500, 1000, 2000];
+    standardBills.forEach(bill => {
+      if (bill >= numericAmount) set.add(bill);
+    });
+    [100, 500, 1000].forEach(denom => {
+      const next = Math.ceil((numericAmount + 0.01) / denom) * denom;
+      if (next >= numericAmount) set.add(next);
+    });
+    return Array.from(set).sort((a, b) => a - b).slice(0, 6);
+  }, [numericAmount]);
+
   const handlePhoneChange = (val: string) => {
     const raw = val.replace(/\D/g, '').slice(0, 15);
     setPhoneNumber(raw);
@@ -323,7 +356,7 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
     setAmount(pkg.price);
   };
 
-  const handleExecuteTransaction = async () => {
+  const handleOpenConfirm = () => {
     if (!phoneNumber || phoneNumber.length < 5) {
       alert('Por favor ingrese un número de teléfono, contrato, cuenta o NIC válido.');
       return;
@@ -332,14 +365,45 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
       alert('Ingrese un monto válido.');
       return;
     }
+    if (!hasEnoughBalance) {
+      alert(`Saldo insuficiente en billetera (Requiere RD$ ${estimatedCost.toFixed(2)}). Recargue su saldo antes de continuar.`);
+      return;
+    }
+
+    setPaymentMethod('cash');
+    setCashReceived(numericAmount.toString());
+    setPaymentReference('');
+    setSelectedCustomerId('');
+    setCreditCustomerName(targetName || '');
+    setShowConfirmStep(true);
+  };
+
+  const handleConfirmAndProcessSale = async () => {
+    if (paymentMethod === 'cash' && isCashInsufficient) {
+      alert(`El efectivo recibido (RD$ ${cashReceivedNum.toFixed(2)}) es menor al monto a cobrar (RD$ ${numericAmount.toFixed(2)}).`);
+      return;
+    }
+
+    if (paymentMethod === 'credit' && !creditCustomerName.trim() && !selectedCustomerId) {
+      alert('Por favor seleccione o escriba el nombre del cliente para registrar la venta a crédito.');
+      return;
+    }
 
     try {
+      const customerObj = customers.find(c => c.id === selectedCustomerId);
+      const finalCustomerName = (customerObj?.name || creditCustomerName || targetName || '').trim() || undefined;
+
+      const methodLabel = 
+        paymentMethod === 'cash' ? 'Efectivo' :
+        paymentMethod === 'card' ? 'Tarjeta' :
+        paymentMethod === 'transfer' ? 'Transferencia' : 'A Crédito';
+
       const result = await processSale({
         carrier: selectedCarrier,
         phone: phoneNumber,
         amount: numericAmount,
         service_type: activeTab,
-        target_name: targetName || undefined,
+        target_name: finalCustomerName,
         package_id: selectedPackage || undefined,
         commission: commissionCalc.userCommission,
         cost_amount: commissionCalc.costAmount,
@@ -347,10 +411,18 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
           gross_commission: commissionCalc.grossCommission,
           user_commission: commissionCalc.userCommission,
           owner_commission: commissionCalc.ownerCommission,
-          split_ratio: '50/50'
+          split_ratio: '50/50',
+          payment_method: paymentMethod,
+          payment_method_label: methodLabel,
+          amount_received: paymentMethod === 'cash' ? cashReceivedNum : numericAmount,
+          change_due: paymentMethod === 'cash' ? changeDue : 0,
+          customer_id: selectedCustomerId || undefined,
+          customer_name: finalCustomerName,
+          payment_reference: paymentReference || undefined,
         }
       });
 
+      setShowConfirmStep(false);
       setCompletedTx(result);
     } catch (err) {
       console.error(err);
@@ -359,11 +431,16 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
 
   const handleReset = () => {
     setCompletedTx(null);
+    setShowConfirmStep(false);
     setPhoneNumber('');
     setTargetName('');
     setSelectedPackage('');
     setQueriedInfo(null);
     setAmount(100);
+    setCashReceived('');
+    setPaymentReference('');
+    setSelectedCustomerId('');
+    setCreditCustomerName('');
   };
 
   const handlePrintReceipt = () => {
@@ -373,6 +450,12 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
 
     const pinCode = completedTx.pin || completedTx.token;
     const kwhValue = completedTx.kwh;
+    const paymentLabel = 
+      completedTx.payment_method === 'cash' ? 'EFECTIVO' :
+      completedTx.payment_method === 'card' ? 'TARJETA' :
+      completedTx.payment_method === 'transfer' ? 'TRANSFERENCIA' :
+      completedTx.payment_method === 'credit' ? 'A CRÉDITO' :
+      (completedTx.payment_method || 'EFECTIVO').toUpperCase();
 
     printWindow.document.write(`
       <html>
@@ -396,7 +479,13 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
           <div class="row"><span>Transacción:</span><span>${completedTx.id || completedTx.transaction_id}</span></div>
           <div class="row"><span>Servicio:</span><span class="font-bold">${completedTx.carrier?.toUpperCase()}</span></div>
           <div class="row"><span>Destino:</span><span class="font-bold big">${completedTx.target_number}</span></div>
-          ${completedTx.target_name ? `<div class="row"><span>Cliente:</span><span>${completedTx.target_name}</span></div>` : ''}
+          ${(completedTx.target_name || completedTx.customer_name) ? `<div class="row"><span>Cliente:</span><span>${completedTx.target_name || completedTx.customer_name}</span></div>` : ''}
+          <div class="row"><span>Método Pago:</span><span class="font-bold">${paymentLabel}</span></div>
+          ${completedTx.payment_method === 'cash' ? `
+            <div class="row"><span>Efectivo Recibido:</span><span>RD$ ${Number(completedTx.amount_received ?? completedTx.amount).toFixed(2)}</span></div>
+            <div class="row font-bold" style="font-size:14px;"><span>DEVUELTA / CAMBIO:</span><span>RD$ ${Number(completedTx.change_due ?? 0).toFixed(2)}</span></div>
+          ` : ''}
+          ${completedTx.payment_reference ? `<div class="row"><span>Ref. Pago:</span><span>${completedTx.payment_reference}</span></div>` : ''}
           ${pinCode ? `
             <div class="text-center" style="margin-top:6px; font-weight:bold;">PIN DE RECARGA (20 DÍGITOS):</div>
             <div class="pin-box">${pinCode}</div>
@@ -422,13 +511,21 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
     if (!completedTx || !phoneNumber) return;
     const pinCode = completedTx.pin || completedTx.token;
     const kwhValue = completedTx.kwh;
+    const paymentMethodLabel = 
+      completedTx.payment_method === 'cash' ? 'Efectivo' :
+      completedTx.payment_method === 'card' ? 'Tarjeta' :
+      completedTx.payment_method === 'transfer' ? 'Transferencia' :
+      completedTx.payment_method === 'credit' ? 'A Crédito' : 'Efectivo';
 
     let msg = `🧾 *COMPROBANTE DE PAGO RECARGAMEYA*\n` +
       `*Comercio:* ${storeSettings?.store_name || 'CobroApp'}\n` +
       `*Servicio:* ${completedTx.carrier?.toUpperCase()}\n` +
       `*Número / Cuenta:* ${completedTx.target_number}\n` +
-      (completedTx.target_name ? `*Cliente:* ${completedTx.target_name}\n` : '') +
+      (completedTx.target_name || completedTx.customer_name ? `*Cliente:* ${completedTx.target_name || completedTx.customer_name}\n` : '') +
       `*Monto:* RD$ ${Number(completedTx.amount).toFixed(2)}\n` +
+      `*Método de Pago:* ${paymentMethodLabel}\n` +
+      (completedTx.payment_method === 'cash' && Number(completedTx.change_due ?? 0) > 0 ? `*Devuelta:* RD$ ${Number(completedTx.change_due).toFixed(2)}\n` : '') +
+      (completedTx.payment_reference ? `*Ref. Pago:* ${completedTx.payment_reference}\n` : '') +
       `*Ref:* ${completedTx.id || completedTx.client_reference_id}\n` +
       `*Fecha:* ${new Date().toLocaleString()}\n`;
 
@@ -554,6 +651,53 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
                     <span>Cobrado al cliente:</span>
                     <span className="font-bold text-foreground text-sm">RD$ {Number(completedTx.amount).toFixed(2)}</span>
                   </div>
+
+                  <div className="flex justify-between items-center text-muted-foreground pt-1 border-t border-border/40">
+                    <span>Método de pago:</span>
+                    <Badge variant="outline" className="font-bold text-foreground border-border text-[11px] py-0 px-2 h-5">
+                      {completedTx.payment_method === 'cash' ? '💵 Efectivo' :
+                       completedTx.payment_method === 'card' ? '💳 Tarjeta' :
+                       completedTx.payment_method === 'transfer' ? '🏦 Transferencia' :
+                       completedTx.payment_method === 'credit' ? '📝 A Crédito' :
+                       completedTx.payment_method || 'Efectivo'}
+                    </Badge>
+                  </div>
+
+                  {completedTx.payment_method === 'cash' && (
+                    <>
+                      <div className="flex justify-between items-center text-muted-foreground">
+                        <span>Efectivo recibido:</span>
+                        <span className="font-semibold text-foreground">
+                          RD$ {Number(completedTx.amount_received ?? completedTx.amount).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-800 dark:text-emerald-300 font-bold">
+                        <span className="flex items-center gap-1 text-[11px] uppercase tracking-wide">
+                          💰 Devuelta a entregar:
+                        </span>
+                        <span className="text-base font-black">
+                          RD$ {Number(completedTx.change_due ?? 0).toFixed(2)}
+                        </span>
+                      </div>
+                    </>
+                  )}
+
+                  {completedTx.payment_method === 'credit' && (completedTx.customer_name || completedTx.target_name) && (
+                    <div className="flex justify-between items-center text-muted-foreground">
+                      <span>Cliente a crédito:</span>
+                      <span className="font-semibold text-foreground">
+                        {completedTx.customer_name || completedTx.target_name}
+                      </span>
+                    </div>
+                  )}
+
+                  {completedTx.payment_reference && (
+                    <div className="flex justify-between items-center text-muted-foreground">
+                      <span>Ref. de pago:</span>
+                      <span className="font-mono text-[11px] text-foreground">{completedTx.payment_reference}</span>
+                    </div>
+                  )}
+
                   <div className="flex justify-between items-center text-primary font-medium pt-1 border-t border-border/40">
                     <span className="flex items-center gap-1">
                       <Coins className="h-3.5 w-3.5" /> Tu ganancia neta:
@@ -592,6 +736,328 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
                 </Button>
                 <Button onClick={handleReset} size="sm" className="gap-1.5 h-9 bg-primary text-primary-foreground">
                   <RotateCcw className="h-4 w-4" /> Nueva Venta
+                </Button>
+              </div>
+            </div>
+          ) : showConfirmStep ? (
+            // Vista de Confirmación y Método de Pago Antes de Emitir
+            <div className="flex-1 min-h-0 flex flex-col justify-between p-4 sm:p-6 overflow-y-auto max-w-xl mx-auto w-full space-y-3.5">
+              <div className="space-y-4">
+                {/* Cabecera de Confirmación con Botón Volver */}
+                <div className="flex items-center justify-between pb-3 border-b border-border/60">
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setShowConfirmStep(false)}
+                      disabled={isProcessingSale}
+                      className="h-8 w-8 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                    </Button>
+                    <div>
+                      <h3 className="text-sm sm:text-base font-bold text-foreground">
+                        Confirmar y Cobrar Servicio
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        Verifique los datos de destino y seleccione la forma de pago
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="border-primary/30 text-primary bg-primary/5 text-xs font-bold py-0.5 px-2.5">
+                    RD$ {numericAmount.toFixed(2)}
+                  </Badge>
+                </div>
+
+                {/* Resumen Visual del Servicio a Cobrar */}
+                <div className="p-3 sm:p-3.5 rounded-2xl bg-card border border-border/70 shadow-2xs flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <BrandLogo id={currentBiller?.id || selectedCarrier} className="w-12 h-10 rounded-xl shrink-0" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-sm text-foreground truncate">
+                          {(currentBiller as any)?.name || selectedCarrier}
+                        </span>
+                        <Badge variant="secondary" className="text-[10px] py-0 px-1.5 h-4 text-muted-foreground">
+                          {activeTab === 'recharge' ? 'Recarga' :
+                           activeTab === 'data_package' ? 'Paquete' :
+                           activeTab === 'bill_payment' ? 'Factura' :
+                           activeTab === 'prepaid_power' ? 'Luz Prepago' : 'Remesa'}
+                        </Badge>
+                      </div>
+                      <div className="font-mono text-sm sm:text-base font-black text-foreground tracking-wider mt-0.5">
+                        {phoneNumber}
+                      </div>
+                      {targetName && (
+                        <p className="text-xs text-muted-foreground truncate">👤 {targetName}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground block">Total a Cobrar</span>
+                    <span className="text-xl sm:text-2xl font-black text-primary block leading-tight">
+                      RD$ {numericAmount.toFixed(2)}
+                    </span>
+                    <span className="text-[11px] font-semibold text-primary block">
+                      Ganancia: +RD$ {estimatedCommission.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Selección de Método de Pago */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
+                    Forma de Pago del Cliente
+                  </Label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[
+                      { id: 'cash', label: 'Efectivo', icon: Banknote },
+                      { id: 'card', label: 'Tarjeta', icon: CreditCard },
+                      { id: 'transfer', label: 'Transferencia', icon: Landmark },
+                      { id: 'credit', label: 'A Crédito', icon: Receipt },
+                    ].map((m) => {
+                      const Icon = m.icon;
+                      const isSel = paymentMethod === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            setPaymentMethod(m.id as any);
+                            if (m.id === 'cash' && !cashReceived) {
+                              setCashReceived(numericAmount.toString());
+                            }
+                          }}
+                          className={cn(
+                            "flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer",
+                            isSel
+                              ? "bg-primary text-primary-foreground border-primary shadow-xs ring-2 ring-primary/30"
+                              : "bg-card border-border/70 hover:bg-muted text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          <Icon className="h-4 w-4 mb-1" />
+                          <span>{m.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Panel Específico según Método de Pago */}
+                {paymentMethod === 'cash' && (
+                  <div className="space-y-3 p-3.5 bg-muted/20 border border-border/60 rounded-2xl">
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between items-center">
+                        <Label htmlFor="cash-received-input" className="text-xs font-bold text-foreground">
+                          Efectivo Recibido en Caja (RD$)
+                        </Label>
+                        <button
+                          type="button"
+                          onClick={() => setCashReceived(numericAmount.toString())}
+                          className="text-xs text-primary font-bold hover:underline cursor-pointer"
+                        >
+                          Exacto (RD$ {numericAmount.toFixed(2)})
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <span className="absolute left-3.5 top-3 text-sm font-bold text-muted-foreground">RD$</span>
+                        <Input
+                          id="cash-received-input"
+                          type="number"
+                          autoFocus
+                          value={cashReceived}
+                          onChange={(e) => setCashReceived(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !isCashInsufficient && !isProcessingSale) {
+                              handleConfirmAndProcessSale();
+                            }
+                          }}
+                          placeholder="0.00"
+                          className="pl-12 h-11 text-lg font-bold rounded-xl border-border/80 bg-card text-foreground"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Denominaciones Rápidas */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] text-muted-foreground font-semibold mr-1">Rápidos:</span>
+                      {suggestedCashAmounts.map((amt) => {
+                        const isSel = parseFloat(cashReceived) === amt;
+                        return (
+                          <Button
+                            key={amt}
+                            type="button"
+                            variant={isSel ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setCashReceived(amt.toString())}
+                            className={cn(
+                              "h-7 text-xs font-bold px-2.5 rounded-lg cursor-pointer",
+                              isSel ? "bg-primary text-primary-foreground" : "border-border/70 hover:bg-muted"
+                            )}
+                          >
+                            {amt === numericAmount ? `Exacto $${amt}` : `$${amt}`}
+                          </Button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Destacado de Devuelta a entregar */}
+                    <div className={cn(
+                      "p-3 rounded-xl border transition-all text-center",
+                      isCashInsufficient
+                        ? "bg-destructive/10 border-destructive/30 text-destructive"
+                        : "bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
+                    )}>
+                      <span className="text-[11px] font-bold uppercase tracking-wider block">
+                        {isCashInsufficient ? "⚠️ Monto Recibido Insuficiente" : "💰 Monto a Devolver al Cliente (Devuelta)"}
+                      </span>
+                      <span className="text-2xl sm:text-3xl font-black block mt-0.5">
+                        {isCashInsufficient
+                          ? `Faltan RD$ ${(numericAmount - cashReceivedNum).toFixed(2)}`
+                          : `RD$ ${changeDue.toFixed(2)}`}
+                      </span>
+                      {!isCashInsufficient && changeDue > 0 && (
+                        <span className="text-[11px] text-muted-foreground block mt-0.5">
+                          Entregar este cambio al cliente al emitir el comprobante
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {paymentMethod === 'card' && (
+                  <div className="space-y-3 p-3.5 bg-muted/20 border border-border/60 rounded-2xl">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <CreditCard className="h-4 w-4 text-primary" />
+                      <span>El cliente paga con tarjeta de débito o crédito en el verifone/POS.</span>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="card-ref" className="text-xs font-semibold text-foreground">
+                        No. de Aprobación / Voucher / Referencia (Opcional)
+                      </Label>
+                      <Input
+                        id="card-ref"
+                        value={paymentReference}
+                        onChange={(e) => setPaymentReference(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !isProcessingSale) {
+                            handleConfirmAndProcessSale();
+                          }
+                        }}
+                        placeholder="Ej. #098124 o últimos 4 dígitos"
+                        className="h-10 text-xs rounded-xl bg-card border-border/70"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {paymentMethod === 'transfer' && (
+                  <div className="space-y-3 p-3.5 bg-muted/20 border border-border/60 rounded-2xl">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Landmark className="h-4 w-4 text-primary" />
+                      <span>El cliente paga mediante transferencia bancaria (Banreservas, BHD, Popular, etc.).</span>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="transfer-ref" className="text-xs font-semibold text-foreground">
+                        Banco y No. de Referencia (Opcional)
+                      </Label>
+                      <Input
+                        id="transfer-ref"
+                        value={paymentReference}
+                        onChange={(e) => setPaymentReference(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !isProcessingSale) {
+                            handleConfirmAndProcessSale();
+                          }
+                        }}
+                        placeholder="Ej. Popular Ref #1029384"
+                        className="h-10 text-xs rounded-xl bg-card border-border/70"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {paymentMethod === 'credit' && (
+                  <div className="space-y-3 p-3.5 bg-muted/20 border border-border/60 rounded-2xl">
+                    <div className="flex items-center gap-2 text-xs text-amber-500 font-medium">
+                      <Receipt className="h-4 w-4 shrink-0" />
+                      <span>Venta a crédito: la recarga se aplica de inmediato y el cobro queda registrado como cuenta por cobrar.</span>
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs font-semibold text-foreground">
+                        Cliente a Crédito (Requerido)
+                      </Label>
+                      {customers.length > 0 && (
+                        <select
+                          value={selectedCustomerId}
+                          onChange={(e) => {
+                            const id = e.target.value;
+                            setSelectedCustomerId(id);
+                            const c = customers.find(x => x.id === id);
+                            if (c) setCreditCustomerName(c.name);
+                          }}
+                          className="w-full h-9 px-2 text-xs rounded-xl border border-border/70 bg-card text-foreground"
+                        >
+                          <option value="">-- Seleccionar cliente registrado --</option>
+                          {customers.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} {c.phone ? `(${c.phone})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <Input
+                        value={creditCustomerName}
+                        onChange={(e) => setCreditCustomerName(e.target.value)}
+                        placeholder="O escriba el nombre del cliente aquí..."
+                        className="h-9 text-xs rounded-xl bg-card border-border/70 mt-1"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs font-semibold text-foreground">
+                        Nota o Fecha Límite de Pago (Opcional)
+                      </Label>
+                      <Input
+                        value={paymentReference}
+                        onChange={(e) => setPaymentReference(e.target.value)}
+                        placeholder="Ej. Paga en quincena"
+                        className="h-9 text-xs rounded-xl bg-card border-border/70"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Botones de Acción de Confirmación */}
+              <div className="flex items-center gap-3 pt-3 border-t border-border/60 mt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowConfirmStep(false)}
+                  disabled={isProcessingSale}
+                  className="h-11 px-4 text-xs font-bold rounded-xl cursor-pointer"
+                >
+                  <ArrowLeft className="h-4 w-4 mr-1.5" /> Modificar
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleConfirmAndProcessSale}
+                  disabled={
+                    isProcessingSale ||
+                    (paymentMethod === 'cash' && isCashInsufficient) ||
+                    (paymentMethod === 'credit' && !creditCustomerName.trim() && !selectedCustomerId)
+                  }
+                  className="flex-1 h-11 text-sm font-bold bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl gap-2 shadow-xs cursor-pointer"
+                >
+                  {isProcessingSale ? (
+                    <>Procesando con RecargameYa...</>
+                  ) : (
+                    <>
+                      <Check className="h-4.5 w-4.5" />
+                      Confirmar Venta &bull; RD$ {numericAmount.toFixed(2)}
+                    </>
+                  )}
                 </Button>
               </div>
             </div>
@@ -945,7 +1411,7 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' && hasEnoughBalance && phoneNumber && numericAmount > 0) {
-                            handleExecuteTransaction();
+                            handleOpenConfirm();
                           }
                         }}
                         className="h-9 sm:h-10 text-sm font-semibold tracking-wider rounded-xl border-border/70 bg-card"
@@ -1015,7 +1481,7 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
                         onChange={(e) => setAmount(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' && hasEnoughBalance && phoneNumber && numericAmount > 0) {
-                            handleExecuteTransaction();
+                            handleOpenConfirm();
                           }
                         }}
                         className="h-9 sm:h-10 text-sm font-bold rounded-xl border-border/70 bg-card"
@@ -1097,7 +1563,7 @@ export const DigitalServicesPOSDialog: React.FC<DigitalServicesPOSDialogProps> =
                     type="button"
                     className="w-full h-11 text-sm font-bold bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl gap-2 shadow-xs transition-all active:scale-[0.99] cursor-pointer"
                     disabled={!hasEnoughBalance || isProcessingSale || !phoneNumber || numericAmount <= 0}
-                    onClick={handleExecuteTransaction}
+                    onClick={handleOpenConfirm}
                   >
                     {isProcessingSale ? (
                       <>Procesando con RecargameYa...</>

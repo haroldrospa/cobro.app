@@ -426,6 +426,7 @@ export class RecargameyaService {
       carrier: payload.carrier,
       service_type: payload.service_type,
       target_number: payload.phone,
+      target_name: payload.target_name || customMetadata.customer_name,
       amount: payload.amount,
       amount_charged: costAmount,
       commission: commission,
@@ -434,6 +435,12 @@ export class RecargameyaService {
       token: customMetadata.token,
       kwh: customMetadata.kwh,
       is_simulated: customMetadata.sandbox_simulation || false,
+      payment_method: customMetadata.payment_method || 'cash',
+      amount_received: customMetadata.amount_received ?? payload.amount,
+      change_due: customMetadata.change_due ?? 0,
+      customer_name: customMetadata.customer_name || payload.target_name,
+      payment_reference: customMetadata.payment_reference,
+      metadata: customMetadata,
     };
   }
 }
