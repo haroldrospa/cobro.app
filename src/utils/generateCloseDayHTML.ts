@@ -20,7 +20,7 @@ export const generateCloseDayHTML = (
     const openedDateStr = data.openedAt ? format(new Date(data.openedAt), "dd/MM/yyyy hh:mm a", { locale: es }) : 'N/A';
     const closedDateStr = data.closedAt ? format(new Date(data.closedAt), "dd/MM/yyyy hh:mm a", { locale: es }) : format(new Date(), "dd/MM/yyyy hh:mm a", { locale: es });
     const diff = data.difference || 0;
-    const diffStatus = diff === 0 ? 'CUADRADO (OK)' : diff > 0 ? `SOBRANTE (+RD$ ${fmt(diff)})` : `FALTANTE (-RD$ ${fmt(Math.abs(diff))})`;
+    const diffStatus = diff === 0 ? 'CUADRADO EXACTO (RD$ 0.00)' : diff > 0 ? `SOBRANTE (+RD$ ${fmt(diff)})` : `FALTANTE (-RD$ ${fmt(Math.abs(diff))})`;
     const diffColor = diff === 0 ? '#10b981' : diff > 0 ? '#3b82f6' : '#ef4444';
 
     if (isThermal) {
@@ -337,16 +337,25 @@ export const generateCloseDayHTML = (
                     text-align: right;
                 }
                 .badge {
-                    display: inline-block;
+                    display: inline-flex;
+                    align-items: center;
                     background: #ecfdf5;
                     color: #059669;
                     border: 1px solid #a7f3d0;
-                    padding: 2px 10px;
+                    padding: 2.5px 10px;
                     border-radius: 999px;
                     font-size: 10px;
                     font-weight: 700;
                     text-transform: uppercase;
-                    margin-bottom: 4px;
+                    margin-bottom: 6px;
+                }
+                .badge-dot {
+                    width: 6px;
+                    height: 6px;
+                    background-color: #10b981;
+                    border-radius: 50%;
+                    display: inline-block;
+                    margin-right: 6px;
                 }
                 .doc-title {
                     font-size: 16px;
@@ -368,9 +377,14 @@ export const generateCloseDayHTML = (
                 .meta-card {
                     background: #f8fafc;
                     border: 1px solid #e2e8f0;
-                    border-left: 3px solid #0f172a;
                     padding: 10px 14px;
                     border-radius: 6px;
+                }
+                .meta-card-emerald {
+                    border-left: 3.5px solid #10b981;
+                }
+                .meta-card-blue {
+                    border-left: 3.5px solid #3b82f6;
                 }
                 .meta-label {
                     font-size: 10px;
@@ -518,19 +532,19 @@ export const generateCloseDayHTML = (
                         </div>
                     </div>
                     <div class="header-right">
-                        <span class="badge">✓ Turno Cerrado</span>
+                        <span class="badge"><span class="badge-dot"></span>Turno Cerrado</span>
                         <div class="doc-title">Reporte de Cierre de Caja</div>
                         <div class="doc-date">${closedDateStr}</div>
                     </div>
                 </div>
 
                 <div class="grid-2">
-                    <div class="meta-card">
+                    <div class="meta-card meta-card-emerald">
                         <div class="meta-label">Horario de Sesión</div>
                         <div class="meta-val">${openedDateStr}</div>
                         <div class="meta-sub">al ${closedDateStr}</div>
                     </div>
-                    <div class="meta-card">
+                    <div class="meta-card meta-card-blue">
                         <div class="meta-label">Responsables</div>
                         <div class="meta-val">${data.closedBy || 'Usuario Actual'} (Cierre)</div>
                         <div class="meta-sub">Apertura: ${data.openedBy || '-'}</div>
