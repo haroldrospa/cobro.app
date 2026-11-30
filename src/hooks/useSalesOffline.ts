@@ -360,7 +360,7 @@ async function saveSaleToSupabase(saleData: CreateSaleData) {
     // --- RPC PATH: Facturación atómica en 1 solo roundtrip ---
     try {
         console.log('⚡ Ejecutando facturación rápida via RPC...');
-        const VIRTUAL_ITEM_IDS = ['surcharge-card', 'previous-debt-payment'];
+        const VIRTUAL_ITEM_IDS = ['surcharge-card', 'previous-debt-payment', 'legal-tip-10'];
         const isValidUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-5][0-9a-f]{3}-[089ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 
         const rpcItems = saleData.items

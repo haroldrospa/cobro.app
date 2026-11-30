@@ -71,4 +71,5 @@ export interface SavedCartData {
   };
   globalDiscount?: GlobalDiscount;
   selectedCustomer?: string;
+  applyLegalTip?: boolean;
 }

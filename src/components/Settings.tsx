@@ -183,6 +183,7 @@ const Settings = () => {
   const [useDelivery, setUseDelivery] = useState<boolean>(true);
   const [useKitchen, setUseKitchen] = useState<boolean>(false);
   const [useDigitalServices, setUseDigitalServices] = useState<boolean>(true);
+  const [applyLegalTipDefault, setApplyLegalTipDefault] = useState<boolean>(false);
   const [isLookingUpCompanyRnc, setIsLookingUpCompanyRnc] = useState(false);
 
   const handleLookupCompanyRnc = async () => {
@@ -289,6 +290,7 @@ const Settings = () => {
       setUseDelivery(storeSettings.use_delivery !== false);
       setUseKitchen(storeSettings.use_kitchen === true);
       setUseDigitalServices(storeSettings.use_digital_services !== false);
+      setApplyLegalTipDefault(storeSettings.apply_legal_tip_default === true);
     }
   }, [
     storeSettings?.invoice_prefix,
@@ -527,6 +529,7 @@ const Settings = () => {
         useDelivery: storeSettings ? storeSettings.use_delivery !== false : true,
         useKitchen: storeSettings ? storeSettings.use_kitchen === true : false,
         useDigitalServices: storeSettings ? storeSettings.use_digital_services !== false : true,
+        applyLegalTipDefault: storeSettings ? storeSettings.apply_legal_tip_default === true : false,
       });
       setIsSnapshotReady(true);
     }
@@ -581,9 +584,10 @@ const Settings = () => {
       shopType !== savedSnapshot.shopType ||
       useDelivery !== savedSnapshot.useDelivery ||
       useKitchen !== savedSnapshot.useKitchen ||
-      useDigitalServices !== savedSnapshot.useDigitalServices
+      useDigitalServices !== savedSnapshot.useDigitalServices ||
+      applyLegalTipDefault !== savedSnapshot.applyLegalTipDefault
     );
-  }, [shopType, useDelivery, useKitchen, useDigitalServices, savedSnapshot]);
+  }, [shopType, useDelivery, useKitchen, useDigitalServices, applyLegalTipDefault, savedSnapshot]);
 
   const isDirty = Boolean(
     isCompanyDirty ||
@@ -618,6 +622,7 @@ const Settings = () => {
     setUseDelivery(savedSnapshot.useDelivery);
     setUseKitchen(savedSnapshot.useKitchen);
     setUseDigitalServices(savedSnapshot.useDigitalServices);
+    setApplyLegalTipDefault(savedSnapshot.applyLegalTipDefault ?? false);
     if (savedSnapshot.companyInfo.logo) {
       setLogoPreview(savedSnapshot.companyInfo.logo);
     } else {
@@ -752,6 +757,7 @@ const Settings = () => {
             use_delivery: useDelivery,
             use_kitchen: useKitchen,
             use_digital_services: useDigitalServices,
+            apply_legal_tip_default: applyLegalTipDefault,
           } as any)
         );
       }
@@ -922,6 +928,7 @@ const Settings = () => {
           shop_type: shopType,
           use_delivery: useDelivery,
           use_kitchen: useKitchen,
+          apply_legal_tip_default: applyLegalTipDefault,
         } as any);
       } else if (section === 'cocina') {
         await updateStoreSettings({
@@ -1826,6 +1833,23 @@ const Settings = () => {
             <Switch
               checked={useKitchen}
               onCheckedChange={(checked) => setUseKitchen(checked)}
+            />
+          </div>
+        )}
+        {shopType !== 'services' && (
+          <div className="flex items-center justify-between p-3 rounded-xl border bg-zinc-950/40">
+            <div className="flex items-center gap-3">
+              <div className="h-8 w-8 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+                <Percent className="h-4 w-4 text-emerald-400" />
+              </div>
+              <div>
+                <p className="font-medium text-xs">10% de Ley por defecto</p>
+                <p className="text-[10px] text-muted-foreground">Propina legal de servicio en POS</p>
+              </div>
+            </div>
+            <Switch
+              checked={applyLegalTipDefault}
+              onCheckedChange={(checked) => setApplyLegalTipDefault(checked)}
             />
           </div>
         )}
@@ -2818,6 +2842,27 @@ const Settings = () => {
                   onCheckedChange={(checked) => setUseDigitalServices(checked)}
                 />
               </div>
+
+              {/* 10% de Ley toggle para todos excepto servicios */}
+              {shopType !== 'services' && (
+                <div className="flex items-center justify-between p-3.5 rounded-xl border bg-card">
+                  <div className="flex items-center gap-3">
+                    <div className="h-9 w-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+                      <Percent className="h-4 w-4 text-emerald-400" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm">10% de Ley por defecto (Propina legal)</p>
+                      <p className="text-xs text-muted-foreground">
+                        {applyLegalTipDefault ? 'Aplicado automáticamente al abrir ventas (modificable en cada venta)' : 'Desactivado por defecto'}
+                      </p>
+                    </div>
+                  </div>
+                  <Switch
+                    checked={applyLegalTipDefault}
+                    onCheckedChange={(checked) => setApplyLegalTipDefault(checked)}
+                  />
+                </div>
+              )}
             </CardContent>
           </Card>
 

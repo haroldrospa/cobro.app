@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { useCustomerBalance } from '@/hooks/useCustomerBalance';
 import { useActiveSession } from '@/hooks/useCashSession';
 import { useInvoiceSequences } from '@/hooks/useInvoiceSequences';
+import { useBusinessType } from '@/hooks/useBusinessType';
 import AddCustomerDialog from './AddCustomerDialog';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -34,6 +35,7 @@ interface Totals {
   subtotal: string;
   tax: string;
   discount: string;
+  legalTip?: string;
   total: string;
 }
 
@@ -75,6 +77,8 @@ interface MobilePaymentViewProps {
   isWaiter?: boolean;
   onSaveOrder?: () => void;
   selectedTable?: string | null;
+  applyLegalTip?: boolean;
+  onToggleLegalTip?: (apply: boolean) => void;
 }
 
 const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
@@ -96,7 +100,10 @@ const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
   isWaiter = false,
   onSaveOrder,
   selectedTable = null,
+  applyLegalTip = false,
+  onToggleLegalTip,
 }) => {
+  const { isServices } = useBusinessType();
   const { data: sessionData } = useActiveSession();
   const sessionActive = isWaiter ? true : (hasActiveSession !== undefined ? hasActiveSession : !!sessionData);
   const [showAddCustomer, setShowAddCustomer] = useState(false);
@@ -206,6 +213,31 @@ const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                 <span className="text-xs sm:text-sm font-medium">ITBIS Aplicado (18%)</span>
                 <span className="text-xs sm:text-sm font-black text-foreground">${totals.tax}</span>
               </div>
+
+              {!isServices && (
+                <div className="flex items-center justify-between pt-1 border-t border-border/30 text-muted-foreground">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs sm:text-sm font-medium">10% de Ley</span>
+                    {parseFloat(totals.legalTip || '0') > 0 && (
+                      <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400">
+                        +${totals.legalTip}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onToggleLegalTip?.(!applyLegalTip)}
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg text-xs font-black transition-all border cursor-pointer",
+                      applyLegalTip
+                        ? "bg-emerald-600 text-white border-emerald-500 shadow-xs"
+                        : "bg-muted text-muted-foreground border-border hover:text-foreground"
+                    )}
+                  >
+                    {applyLegalTip ? "✓ 10% Activo" : "+ 10% Ley"}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Dedicated Discount Editor Bar - Compact */}

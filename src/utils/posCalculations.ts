@@ -23,7 +23,11 @@ export const calculateItemTotal = (item: CartItem): number => {
   return itemTotalGross * (1 + taxRate);
 };
 
-export const calculateTotals = (cart: CartItem[], globalDiscount?: GlobalDiscount) => {
+export const calculateTotals = (
+  cart: CartItem[],
+  globalDiscount?: GlobalDiscount,
+  applyLegalTip: boolean = false
+) => {
   // 1. Calcular Subtotal Bruto (Suma de precios de lista con adicionales * cantidad)
   const grossSubtotal = cart.reduce((sum, item) => {
     return sum + (getItemUnitPriceWithExtras(item) * item.quantity);
@@ -61,6 +65,7 @@ export const calculateTotals = (cart: CartItem[], globalDiscount?: GlobalDiscoun
   // 3. Calcular ITBIS y Total Final distribuyendo los descuentos
   let taxTotal = 0;
   let finalTotal = 0;
+  let totalNetTaxableBase = 0;
 
   cart.forEach((item) => {
     const taxRate = item.tax || 0.18;
@@ -92,6 +97,7 @@ export const calculateTotals = (cart: CartItem[], globalDiscount?: GlobalDiscoun
 
       taxTotal += itemTax;
       finalTotal += itemTotalAfterDiscount;
+      totalNetTaxableBase += itemBaseNet;
     } else {
       // ===== PRODUCTO SIN IMPUESTO INCLUIDO =====
       const itemBaseNet = itemTotalGross;
@@ -100,13 +106,19 @@ export const calculateTotals = (cart: CartItem[], globalDiscount?: GlobalDiscoun
 
       taxTotal += itemTax;
       finalTotal += (itemBaseAfterDiscount + itemTax);
+      totalNetTaxableBase += itemBaseAfterDiscount;
     }
   });
+
+  // 4. Calcular 10% de Ley (Propina legal de servicio sobre la base neta imponible)
+  const legalTipAmount = applyLegalTip ? Math.round((totalNetTaxableBase * 0.10) * 100) / 100 : 0;
+  const finalWithTip = finalTotal + legalTipAmount;
 
   return {
     subtotal: grossSubtotal.toFixed(2),
     discount: discountTotal.toFixed(2),
     tax: taxTotal.toFixed(2),
-    total: finalTotal.toFixed(2)
+    legalTip: legalTipAmount.toFixed(2),
+    total: finalWithTip.toFixed(2)
   };
 };

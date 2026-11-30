@@ -68,6 +68,7 @@ export type StoreSettings = {
   use_delivery?: boolean;
   use_kitchen?: boolean;
   use_digital_services?: boolean;
+  apply_legal_tip_default?: boolean;
 
   // Payroll (Legacy/Payroll)
   afp_rate: number;
@@ -266,6 +267,7 @@ export const useStoreSettings = () => {
         paper_size: 'carta',
         use_kitchen: false,
         use_digital_services: true,
+        apply_legal_tip_default: false,
         use_thermal_printer: false,
         thermal_printer_name: null,
         show_barcode: false, 
@@ -399,7 +401,7 @@ export const useStoreSettings = () => {
       'meta_whatsapp_enabled', 'meta_whatsapp_phone_number_id', 'meta_whatsapp_access_token',
       'bank_accounts',
       'pedidosya_enabled', 'pedidosya_store_id', 'pedidosya_client_id', 'pedidosya_client_secret', 'pedidosya_webhook_secret', 'pedidosya_auto_accept',
-      'table_sections'
+      'table_sections', 'apply_legal_tip_default'
     ];
     
     try {

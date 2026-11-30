@@ -828,6 +828,20 @@ const PrintOptionsDialog: React.FC<PrintOptionsDialogProps> = ({
       ? Number(saleData.subtotal)
       : (saleData.total - taxAmount);
 
+    const tipItem = items.find((it: any) => it.id === 'legal-tip-10' || it.name?.includes('10% de Ley'));
+    let legalTipAmount = Number((saleData as any).totals?.legalTip || (saleData as any).legalTip || 0);
+    if (!legalTipAmount && tipItem) {
+      legalTipAmount = Number(tipItem.price || tipItem.total || 0);
+    }
+    if (!legalTipAmount && saleData.total) {
+      const discount = Number(saleData.discount_total || (saleData as any).discount || 0);
+      const expectedTip = Math.round((subtotalAmount - discount) * 0.10 * 100) / 100;
+      const diff = Math.round(((Number(saleData.total) || 0) - (subtotalAmount - discount + taxAmount)) * 100) / 100;
+      if (diff > 0 && Math.abs(diff - expectedTip) <= 0.05) {
+        legalTipAmount = diff;
+      }
+    }
+
     return `
       <html>
         <head>
@@ -1022,6 +1036,11 @@ const PrintOptionsDialog: React.FC<PrintOptionsDialogProps> = ({
                 <div style="font-size: 12px; margin-bottom: 8px;">
                   <strong>ITBIS:</strong> $${(taxAmount || 0).toFixed(2)}
                 </div>
+                ${legalTipAmount > 0 ? `
+                  <div style="font-size: 12px; margin-bottom: 8px;">
+                    <strong>10% DE LEY:</strong> $${legalTipAmount.toFixed(2)}
+                  </div>
+                ` : ''}
               ` : ''}
               <div style="font-size: 16px; font-weight: bold; margin-bottom: 5px; border-top: 1px solid #ddd; padding-top: 5px;">
                 TOTAL: $${(saleData.total || 0).toFixed(2)}
@@ -1094,6 +1113,20 @@ const PrintOptionsDialog: React.FC<PrintOptionsDialogProps> = ({
       ? Number(saleData.subtotal)
       : ((saleData.total || 0) - taxAmount);
 
+    const tipItem = items.find((it: any) => it.id === 'legal-tip-10' || it.name?.includes('10% de Ley'));
+    let legalTipAmount = Number((saleData as any).totals?.legalTip || (saleData as any).legalTip || 0);
+    if (!legalTipAmount && tipItem) {
+      legalTipAmount = Number(tipItem.price || tipItem.total || 0);
+    }
+    if (!legalTipAmount && saleData.total) {
+      const discount = Number(saleData.discount_total || (saleData as any).discount || 0);
+      const expectedTip = Math.round((subtotalAmount - discount) * 0.10 * 100) / 100;
+      const diff = Math.round(((Number(saleData.total) || 0) - (subtotalAmount - discount + taxAmount)) * 100) / 100;
+      if (diff > 0 && Math.abs(diff - expectedTip) <= 0.05) {
+        legalTipAmount = diff;
+      }
+    }
+
     // Generate barcode if needed
     const barcodeDataUrl = printSettings.showBarcode ? generateBarcode(invoiceNumber) : undefined;
 
@@ -1126,6 +1159,7 @@ const PrintOptionsDialog: React.FC<PrintOptionsDialogProps> = ({
       subtotal: subtotalAmount,
       tax: taxAmount,
       taxRate: taxRate,
+      legalTip: legalTipAmount,
       total: saleData.total,
       currency: (saleData as any)?.currency || storeSettings?.currency || 'DOP',
       paymentTerms: storeSettings?.payment_terms?.toString(),

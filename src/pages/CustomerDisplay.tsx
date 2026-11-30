@@ -505,6 +505,13 @@ export const CustomerDisplay: React.FC = () => {
                       </div>
                     )}
 
+                    {displayData.legalTip && displayData.legalTip > 0 ? (
+                      <div className="flex justify-between text-xs text-emerald-400 font-medium">
+                        <span>10% de Ley:</span>
+                        <span>+${displayData.legalTip.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    ) : null}
+
                     {displayData.discount > 0 && (
                       <div className="flex justify-between text-xs text-emerald-400 font-bold">
                         <span>Descuento aplicado:</span>
@@ -622,6 +629,7 @@ export const CustomerDisplay: React.FC = () => {
                   <div className="flex justify-between items-center text-[11px] text-zinc-400">
                     <span>Subtotal: ${(displayData.subtotal || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                     {displayData.tax > 0 && <span>ITBIS: +${displayData.tax.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>}
+                    {displayData.legalTip && displayData.legalTip > 0 ? <span className="text-emerald-400">10% Ley: +${displayData.legalTip.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span> : null}
                     {displayData.discount > 0 && <span className="text-emerald-400 font-bold">Desc: -${displayData.discount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>}
                   </div>
                   <div className="pt-1.5 border-t border-zinc-800 flex items-center justify-between">

@@ -14,6 +14,7 @@ export interface InvoiceData {
   subtotal: number;
   tax: number;
   taxRate: number;
+  legalTip?: number;
   total: number;
   currency: string;
   paymentTerms?: string;
@@ -230,6 +231,17 @@ export const generateCleanInvoiceHTML = (
   const companyInitials = companyData.name
     ? companyData.name.split(' ').map(w => w[0]).join('').substring(0, 8).toUpperCase()
     : 'POS';
+
+  const tipItem = (invoiceData.items || []).find(
+    item => (item as any).id?.includes('legal-tip') || item.name?.toLowerCase().includes('10% de ley')
+  );
+  const effectiveLegalTip = (invoiceData.legalTip !== undefined && invoiceData.legalTip !== null && Number(invoiceData.legalTip) > 0)
+    ? Number(invoiceData.legalTip)
+    : (tipItem ? (Number(tipItem.total) || Number(tipItem.price) || 0) : 0);
+
+  const displayItems = (invoiceData.items || []).filter(
+    item => !(item as any).id?.includes('legal-tip') && !item.name?.toLowerCase().includes('10% de ley')
+  );
 
   // ==========================================
   // FULL PAGE TEMPLATE (A4 & CARTA)
@@ -465,7 +477,7 @@ export const generateCleanInvoiceHTML = (
           </tr>
         </thead>
         <tbody>
-          ${invoiceData.items && invoiceData.items.length > 0 ? invoiceData.items.map((item, idx) => {
+          ${displayItems && displayItems.length > 0 ? displayItems.map((item, idx) => {
             const itemTax = hasTax ? (item.total - (item.total / (1 + invoiceData.taxRate / 100))) : 0;
             return `
               <tr style="background: ${idx % 2 === 0 ? '#ffffff' : '#fafafa'};">
@@ -577,6 +589,12 @@ export const generateCleanInvoiceHTML = (
               <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: #71717a; margin-bottom: 8px; padding: 0 4px;">
                 <span>ITBIS (${invoiceData.taxRate}%):</span>
                 <span class="tabular-numbers" style="font-weight: 600; color: #18181b;">${invoiceData.currency} ${fmt(invoiceData.tax)}</span>
+              </div>
+            ` : ''}
+            ${effectiveLegalTip > 0 ? `
+              <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: #71717a; margin-bottom: 8px; padding: 0 4px;">
+                <span>10% de Ley:</span>
+                <span class="tabular-numbers" style="font-weight: 600; color: #18181b;">${invoiceData.currency} ${fmt(effectiveLegalTip)}</span>
               </div>
             ` : ''}
             
@@ -787,7 +805,7 @@ export const generateCleanInvoiceHTML = (
       </div>
       
       <div style="border: 2px solid #000000; border-top: none; border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; padding: 4px 6px; background-color: #ffffff;">
-        ${invoiceData.items && invoiceData.items.length > 0 ? invoiceData.items.map(item => `
+        ${displayItems && displayItems.length > 0 ? displayItems.map(item => `
           <div style="padding: 4px 0; border-bottom: 1px dashed #000000;">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 4px;">
               <div style="font-weight: 900; font-size: ${sizeSmall}px; color: #000000; flex: 1; word-break: break-word; line-height: 1.2;">
@@ -822,8 +840,14 @@ export const generateCleanInvoiceHTML = (
           <span style="font-family: monospace; font-weight: 900;">${invoiceData.currency} ${fmt(invoiceData.tax)}</span>
         </div>
       ` : ''}
+      ${effectiveLegalTip > 0 ? `
+        <div style="display: flex; justify-content: space-between; font-size: ${sizeSmall}px; font-weight: 800; margin-bottom: 3px;">
+          <span>10% Ley:</span>
+          <span style="font-family: monospace; font-weight: 900;">${invoiceData.currency} ${fmt(effectiveLegalTip)}</span>
+        </div>
+      ` : ''}
       
-      <div style="${hasTax ? 'border-top: 2px solid #000000; margin-top: 3px; padding-top: 4px;' : ''} display: flex; justify-content: space-between; align-items: center;">
+      <div style="${hasTax || effectiveLegalTip > 0 ? 'border-top: 2px solid #000000; margin-top: 3px; padding-top: 4px;' : ''} display: flex; justify-content: space-between; align-items: center;">
         <span style="font-weight: 900; font-size: ${sizeBase}px; text-transform: uppercase;">TOTAL A PAGAR:</span>
         <span style="font-family: monospace; font-weight: 900; font-size: ${Math.round(sizeBase * 1.25)}px;">${invoiceData.currency} ${fmt(invoiceData.total)}</span>
       </div>

@@ -228,6 +228,15 @@ const POSContent: React.FC = () => {
   const [currentOrderInfo, setCurrentOrderInfo] = useState<{ orderNumber: string; customerName: string; notes?: string } | null>(null);
   const [currentOrderSource, setCurrentOrderSource] = useState<'pos' | 'web' | 'pedidosya'>('pos');
   const [posOrderType, setPosOrderType] = useState<'dine-in' | 'takeout'>('dine-in');
+  const [applyLegalTip, setApplyLegalTip] = useState<boolean>(false);
+  const applyLegalTipRef = useRef(applyLegalTip);
+  applyLegalTipRef.current = applyLegalTip;
+
+  useEffect(() => {
+    if (!isServices && storeSettings?.apply_legal_tip_default !== undefined) {
+      setApplyLegalTip(storeSettings.apply_legal_tip_default === true);
+    }
+  }, [storeSettings?.apply_legal_tip_default, isServices]);
   const [showDailySalesDialog, setShowDailySalesDialog] = useState(false);
   const [showRefundDialog, setShowRefundDialog] = useState(false);
   const [showCashMovementsDialog, setShowCashMovementsDialog] = useState(false);
@@ -716,7 +725,10 @@ const POSContent: React.FC = () => {
     });
   }, [cart, offersByProductId]);
 
-  const totals = React.useMemo(() => calculateTotals(cartWithOffers, globalDiscount), [cartWithOffers, globalDiscount]);
+  const totals = React.useMemo(
+    () => calculateTotals(cartWithOffers, globalDiscount, !isServices && applyLegalTip),
+    [cartWithOffers, globalDiscount, applyLegalTip, isServices]
+  );
 
   const requiresCustomer = React.useMemo(() => {
     if (!mappedInvoiceTypeCode) return false;
@@ -743,8 +755,9 @@ const POSContent: React.FC = () => {
       source: currentOrderSource
     } : undefined,
     globalDiscount,
-    selectedCustomer
-  }), [cart, currentWebOrderId, currentOrderInfo, currentOrderSource, globalDiscount, selectedCustomer]);
+    selectedCustomer,
+    applyLegalTip: !isServices && applyLegalTip
+  }), [cart, currentWebOrderId, currentOrderInfo, currentOrderSource, globalDiscount, selectedCustomer, isServices, applyLegalTip]);
 
   // Auto-save cart with complete metadata (only when loading has completed)
   useAutoSaveCart(autoSaveData, cartLoaded);
@@ -775,6 +788,11 @@ const POSContent: React.FC = () => {
         // Restore selected customer
         if (savedCartData.selectedCustomer) {
           setSelectedCustomer(savedCartData.selectedCustomer);
+        }
+
+        // Restore applyLegalTip
+        if (savedCartData.applyLegalTip !== undefined) {
+          setApplyLegalTip(!isServices && savedCartData.applyLegalTip === true);
         }
 
         setCartLoaded(true);
@@ -906,10 +924,11 @@ const POSContent: React.FC = () => {
         registerName: regName,
         cart: displayCart,
         lastItem: currentLastItem,
-        subtotal: totals.subtotal,
-        tax: totals.tax,
-        discount: totals.discount,
-        total: totals.total,
+        subtotal: Number(totals.subtotal) || 0,
+        tax: Number(totals.tax) || 0,
+        discount: Number(totals.discount) || 0,
+        legalTip: Number(totals.legalTip) || 0,
+        total: Number(totals.total) || 0,
         itemsCount: cartWithOffers.reduce((sum, item) => sum + (item.quantity || 1), 0),
         payment: showPaymentDialog ? {
           paymentMethod,
@@ -1221,7 +1240,7 @@ const POSContent: React.FC = () => {
     const effectiveInvoiceTypeData = invoiceTypes.find(t => t.id === effectiveInvoiceTypeId) || selectedInvoiceTypeData;
     const activeInvoiceCode = effectiveInvoiceTypeId === 'FAC' ? 'FAC' : (effectiveInvoiceTypeData?.code || 'E32');
     const customerPreValidation = customers.find(c => c.id === selectedCustomer);
-    const currentTotalsPre = calculateTotals(cartWithOffers, globalDiscount);
+    const currentTotalsPre = calculateTotals(cartWithOffers, globalDiscount, !isServices && applyLegalTip);
     const totalAmountPre = parseFloat(currentTotalsPre.total) || 0;
 
     const fiscalValidation = validateFiscalCustomer(activeInvoiceCode, customerPreValidation, totalAmountPre);
@@ -1240,7 +1259,7 @@ const POSContent: React.FC = () => {
       // Generar un ID estable para esta venta para prevenir duplicados en caso de reintentos
       const saleId = crypto.randomUUID();
       // Recalculate totals to ensure freshness
-      const currentTotals = calculateTotals(cartWithOffers, globalDiscount);
+      const currentTotals = calculateTotals(cartWithOffers, globalDiscount, !isServices && applyLegalTip);
       const baseTotal = parseFloat(currentTotals.total) || 0;
 
       // Validate baseTotal to prevent NaN
@@ -1292,6 +1311,18 @@ const POSContent: React.FC = () => {
           id: 'previous-debt-payment',
           name: `Pago de Deuda Anterior`,
           price: previousDebtAmount,
+          quantity: 1,
+          tax: 0,
+          cost_includes_tax: false
+        } as CartItem);
+      }
+
+      const legalTipAmount = !isServices && applyLegalTip ? (parseFloat(currentTotals.legalTip) || 0) : 0;
+      if (legalTipAmount > 0) {
+        saleItems.push({
+          id: 'legal-tip-10',
+          name: `10% de Ley (Propina Legal)`,
+          price: legalTipAmount,
           quantity: 1,
           tax: 0,
           cost_includes_tax: false
@@ -1364,6 +1395,7 @@ const POSContent: React.FC = () => {
           ...currentTotals,
           total: (finalTotal || 0).toFixed(2)
         },
+        legalTip: legalTipAmount,
         change: paymentMethod === 'cash' ? change : 0,
         paymentMethod,
         previousDebt: customerBalance?.totalDebt || 0,
@@ -1389,6 +1421,7 @@ const POSContent: React.FC = () => {
       setAmountReceived('');
       setPaymentMethod('cash');
       setGlobalDiscount({ value: 0, type: 'percentage' });
+      setApplyLegalTip(!isServices && storeSettings?.apply_legal_tip_default === true);
       setShowPaymentDialog(false);
       setTimeout(() => {
         setShowPrintOptionsDialog(true);
@@ -1595,6 +1628,9 @@ const POSContent: React.FC = () => {
       if (foundTable) {
         setSelectedTable(foundTable);
       }
+      if (notes?.includes('[10% LEY]')) {
+        setApplyLegalTip(!isServices);
+      }
       return;
     }
 
@@ -1619,6 +1655,10 @@ const POSContent: React.FC = () => {
     // Set customer if available
     if (order.customer_id) {
       setSelectedCustomer(order.customer_id);
+    }
+
+    if (order.notes?.includes('[10% LEY]')) {
+      setApplyLegalTip(!isServices);
     }
 
     const effectiveNotes = notes || (order as any)?.notes;
@@ -1675,7 +1715,7 @@ const POSContent: React.FC = () => {
     setIsSavingOrder(true);
     try {
       const activeDiscount = globalDiscountRef.current || globalDiscount;
-      const totals = calculateTotals(activeCart, activeDiscount);
+      const totals = calculateTotals(activeCart, activeDiscount, !isServices && applyLegalTipRef.current);
       const activeOrderSource = currentOrderSourceRef.current || currentOrderSource || 'pos';
       const activePosOrderType = posOrderTypeRef.current || posOrderType;
       const activeStore = userStore || store;
@@ -1708,6 +1748,7 @@ const POSContent: React.FC = () => {
       // Determinar tags de notas
       const orderTypeTag = orderTypeTags[activePosOrderType];
       const tableTag = targetTable ? `[MESA: ${targetTable.trim()}]` : '';
+      const legalTipTag = (!isServices && applyLegalTipRef.current) ? '[10% LEY]' : '';
       const rawNotes = (activeOrderInfo?.notes || '');
       const cleanNotes = rawNotes
         .replace(/\[MESA:[^\]]+\]/gi, '')
@@ -1715,8 +1756,9 @@ const POSContent: React.FC = () => {
         .replace(/\[PARA LLEVAR\]/g, '')
         .replace(/\[COMPRA AQUÍ\]/g, '')
         .replace(/\[DELIVERY\]/g, '')
+        .replace(/\[10% LEY\]/g, '')
         .trim();
-      const finalNotesParts = [cleanNotes, tableTag, orderTypeTag].filter(Boolean);
+      const finalNotesParts = [cleanNotes, tableTag, orderTypeTag, legalTipTag].filter(Boolean);
       const finalNotes = finalNotesParts.join('\n');
       const isDelivery = activePosOrderType === 'takeout' && (isStore || isSupermarket);
 
@@ -2527,7 +2569,8 @@ const POSContent: React.FC = () => {
     setCurrentOrderInfo(null);
     setSelectedTable(null);
     setCart([]);
-  }, []);
+    setApplyLegalTip(!isServices && storeSettings?.apply_legal_tip_default === true);
+  }, [isServices, storeSettings?.apply_legal_tip_default]);
 
   const handleViewModeChange = useCallback((mode: 'grid' | 'list') => {
     updateSettings({ pos_view_mode: mode });
@@ -3129,6 +3172,8 @@ const POSContent: React.FC = () => {
               isWaiter={isWaiter}
               onSaveOrder={memoHandleSaveOrder}
               selectedTable={displayTableLabel || effectiveSelectedTable}
+              applyLegalTip={!isServices && applyLegalTip}
+              onToggleLegalTip={setApplyLegalTip}
             />
           }
           cartTotal={totals.total}
@@ -3167,6 +3212,8 @@ const POSContent: React.FC = () => {
           selectedInvoiceType={selectedInvoiceType}
           onInvoiceTypeChange={setSelectedInvoiceType}
           invoiceTypes={invoiceTypes}
+          applyLegalTip={!isServices && applyLegalTip}
+          onToggleLegalTip={setApplyLegalTip}
         />
 
         {saleData && (
@@ -3611,6 +3658,8 @@ const POSContent: React.FC = () => {
                   isWaiter={isWaiter}
                   onSaveOrder={memoHandleSaveOrder}
                   selectedTable={displayTableLabel || effectiveSelectedTable}
+                  applyLegalTip={!isServices && applyLegalTip}
+                  onToggleLegalTip={setApplyLegalTip}
                 />
               </div>
             </>
@@ -3738,6 +3787,8 @@ const POSContent: React.FC = () => {
                     isWaiter={isWaiter}
                     onSaveOrder={memoHandleSaveOrder}
                     selectedTable={displayTableLabel || effectiveSelectedTable}
+                    applyLegalTip={!isServices && applyLegalTip}
+                    onToggleLegalTip={setApplyLegalTip}
                   />
                 </div>
               </div>
@@ -3769,6 +3820,8 @@ const POSContent: React.FC = () => {
           selectedInvoiceType={selectedInvoiceType}
           onInvoiceTypeChange={setSelectedInvoiceType}
           invoiceTypes={invoiceTypes}
+          applyLegalTip={!isServices && applyLegalTip}
+          onToggleLegalTip={setApplyLegalTip}
         />
 
         {

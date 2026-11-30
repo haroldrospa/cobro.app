@@ -82,6 +82,20 @@ const InvoicePreviewDialog: React.FC<InvoicePreviewDialogProps> = ({
       ? Number(saleData.subtotal)
       : ((saleData.total || 0) - taxAmount);
 
+    const tipItem = rawItems.find((it: any) => it.id === 'legal-tip-10' || it.name?.includes('10% de Ley'));
+    let legalTipAmount = Number((saleData as any).totals?.legalTip || (saleData as any).legalTip || 0);
+    if (!legalTipAmount && tipItem) {
+      legalTipAmount = Number(tipItem.price || tipItem.total || 0);
+    }
+    if (!legalTipAmount && saleData.total) {
+      const discount = Number(saleData.discount_total || (saleData as any).discount || 0);
+      const expectedTip = Math.round((subtotalAmount - discount) * 0.10 * 100) / 100;
+      const diff = Math.round(((Number(saleData.total) || 0) - (subtotalAmount - discount + taxAmount)) * 100) / 100;
+      if (diff > 0 && Math.abs(diff - expectedTip) <= 0.05) {
+        legalTipAmount = diff;
+      }
+    }
+
     const invoiceNum = (saleData as any).encf || saleData.invoice_number || '';
     const isElec = invoiceNum.startsWith('E') || (saleData as any).is_electronic || !!(saleData as any).encf;
 
@@ -109,6 +123,7 @@ const InvoicePreviewDialog: React.FC<InvoicePreviewDialogProps> = ({
         subtotal: subtotalAmount,
         tax: taxAmount,
         taxRate: effectiveTaxRate,
+        legalTip: legalTipAmount,
         total: saleData.total || 0,
         currency: storeSettings?.currency || 'RD$',
         footerText: storeSettings?.invoice_footer_text,

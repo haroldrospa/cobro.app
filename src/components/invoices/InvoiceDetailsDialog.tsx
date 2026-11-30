@@ -466,6 +466,23 @@ const InvoiceDetailsDialog: React.FC<InvoiceDetailsDialogProps> = ({
                   <span>ITBIS (Impuesto 18%)</span>
                   <span className="font-semibold font-mono text-foreground">${sale.tax_total.toFixed(2)}</span>
                 </div>
+                {(() => {
+                  const sub = sale.subtotal || 0;
+                  const disc = sale.discount_total || 0;
+                  const tax = sale.tax_total || 0;
+                  const diff = Math.round((sale.total - (sub - disc + tax)) * 100) / 100;
+                  const expectedTip = Math.round((sub - disc) * 0.10 * 100) / 100;
+                  const isLegalTip = diff > 0 && Math.abs(diff - expectedTip) <= 0.05;
+                  if (diff > 0) {
+                    return (
+                      <div className="flex justify-between text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 font-medium">
+                        <span>{isLegalTip ? '10% de Ley (Propina Legal)' : 'Otros Cargos / Propina'}</span>
+                        <span className="font-semibold font-mono">+${diff.toFixed(2)}</span>
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
 
                 <div className="border-t border-border/40 pt-3 mt-2 flex justify-between items-center">
                   <div>

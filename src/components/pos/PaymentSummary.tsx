@@ -55,6 +55,7 @@ interface PaymentSummaryProps {
     subtotal: string;
     discount: string;
     tax: string;
+    legalTip?: string;
     total: string;
   };
   selectedCustomer: string;
@@ -81,6 +82,8 @@ interface PaymentSummaryProps {
   isWaiter?: boolean;
   onSaveOrder?: () => void;
   selectedTable?: string | null;
+  applyLegalTip?: boolean;
+  onToggleLegalTip?: (apply: boolean) => void;
 }
 
 const PaymentSummary: React.FC<PaymentSummaryProps> = ({
@@ -109,6 +112,8 @@ const PaymentSummary: React.FC<PaymentSummaryProps> = ({
   isWaiter = false,
   onSaveOrder,
   selectedTable = null,
+  applyLegalTip = false,
+  onToggleLegalTip,
 }) => {
   const { data: sessionData } = useActiveSession();
   const sessionActive = isWaiter ? true : (hasActiveSession !== undefined ? hasActiveSession : !!sessionData);
@@ -668,6 +673,33 @@ const PaymentSummary: React.FC<PaymentSummaryProps> = ({
               <span>ITBIS:</span>
               <span className="font-semibold text-foreground">${totals.tax}</span>
             </div>
+
+            {!isServices && (
+              <div className="flex items-center justify-between pt-1 pb-0.5 border-t border-border/40 text-[11px] sm:text-xs">
+                <div className="flex items-center gap-1">
+                  <span className="font-medium text-muted-foreground">10% de Ley:</span>
+                  {parseFloat(totals.legalTip || '0') > 0 && (
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                      +${totals.legalTip}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onToggleLegalTip?.(!applyLegalTip)}
+                  className={cn(
+                    "px-2 py-0.5 rounded-full text-[10px] font-black transition-all border cursor-pointer",
+                    applyLegalTip
+                      ? "bg-emerald-600 text-white border-emerald-500 shadow-xs hover:bg-emerald-700"
+                      : "bg-muted/80 text-muted-foreground border-border/70 hover:text-foreground hover:bg-muted"
+                  )}
+                  title={applyLegalTip ? "Quitar 10% de Ley de esta venta" : "Aplicar 10% de Ley por servicio"}
+                >
+                  {applyLegalTip ? "10% Activo" : "Aplicar 10%"}
+                </button>
+              </div>
+            )}
+
             <div className="flex justify-between text-sm sm:text-base md:text-lg font-black text-foreground border-t border-border/60 pt-1 mt-0.5">
               <span>Total:</span>
               <span className="text-emerald-600 dark:text-emerald-400">${totals.total}</span>

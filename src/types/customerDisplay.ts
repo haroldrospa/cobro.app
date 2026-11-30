@@ -53,6 +53,7 @@ export interface CustomerDisplayPayload {
   subtotal: number;
   tax: number;
   discount: number;
+  legalTip?: number;
   total: number;
   itemsCount: number;
   payment?: PaymentDisplayInfo;

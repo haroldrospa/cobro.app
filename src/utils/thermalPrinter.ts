@@ -233,6 +233,7 @@ class ThermalPrinterManager {
           <div style="text-align: right; font-weight: bold; font-size: 14px;">
             <div>Subtotal: $${(data.subtotal || 0).toFixed(2)}</div>
             <div>ITBIS: $${(data.tax || 0).toFixed(2)}</div>
+            ${(data as any).legalTip && (data as any).legalTip > 0 ? `<div>10% de Ley: $${((data as any).legalTip || 0).toFixed(2)}</div>` : ''}
             <div style="font-size: 18px;">TOTAL: $${(data.total || 0).toFixed(2)}</div>
           </div>
           ${isElectronic && data.qrcodeUrl ? `
@@ -305,6 +306,7 @@ class ThermalPrinterManager {
     items: any[];
     subtotal: number;
     tax: number;
+    legalTip?: number;
     total: number;
     customer?: any;
     paymentMethod: string;
@@ -446,6 +448,12 @@ class ThermalPrinterManager {
 
       commands.push(this.textToBytes(formatTwoColumns("ITBIS (18%):", taxVal.toFixed(2), widthChars)));
       commands.push(this.lineFeed(1));
+
+      if (data.legalTip && data.legalTip > 0) {
+        const tipVal = parseFloat(data.legalTip.toString()) || 0;
+        commands.push(this.textToBytes(formatTwoColumns("10% de Ley:", tipVal.toFixed(2), widthChars)));
+        commands.push(this.lineFeed(1));
+      }
 
       commands.push(this.textToBytes(lineSeparator));
       commands.push(this.lineFeed(1));

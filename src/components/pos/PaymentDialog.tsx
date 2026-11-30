@@ -17,6 +17,10 @@ interface PaymentDialogProps {
   onClose: () => void;
   totals: {
     total: string;
+    subtotal?: string;
+    discount?: string;
+    tax?: string;
+    legalTip?: string;
   };
   paymentMethod: string;
   amountReceived: string;
@@ -39,6 +43,8 @@ interface PaymentDialogProps {
   selectedInvoiceType?: string;
   onInvoiceTypeChange?: (invoiceTypeId: string) => void;
   invoiceTypes?: any[];
+  applyLegalTip?: boolean;
+  onToggleLegalTip?: (apply: boolean) => void;
 }
 
 const PaymentDialog: React.FC<PaymentDialogProps> = ({
@@ -66,6 +72,8 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
   selectedInvoiceType,
   onInvoiceTypeChange,
   invoiceTypes = [],
+  applyLegalTip = false,
+  onToggleLegalTip,
 }) => {
   const amountInputRef = useRef<HTMLInputElement>(null);
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
@@ -310,6 +318,11 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
                   {parseFloat(fullTotals.total).toLocaleString('es-DO', { minimumFractionDigits: 2 })}
                 </span>
               </div>
+              {parseFloat(totals.legalTip || '0') > 0 && (
+                <span className="text-emerald-600 dark:text-emerald-400 text-[10px] sm:text-[11px] font-bold mt-1 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
+                  Incluye 10% de Ley (+RD$ {parseFloat(totals.legalTip || '0').toFixed(2)})
+                </span>
+              )}
               {surchargeAmount > 0 && (
                 <span className="text-destructive text-[9px] sm:text-[10px] font-bold uppercase tracking-wider mt-0.5 inline-block">
                   + RD$ {surchargeAmount.toLocaleString()} recargo
