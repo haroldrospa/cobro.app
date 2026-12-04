@@ -4457,267 +4457,326 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
   onShowTables,
   onCustomerDisplay,
 }) {
-  if (isMobile) {
-    const posActionItems = isWaiter
-      ? [
-          ...(onShowTables ? [{ icon: Utensils, label: 'Mesas / Salón', action: onShowTables, accent: true }] : [])
-        ]
-      : [
-          { icon: Receipt, label: 'Ventas del Día', action: onDailySales, accent: true },
-          { icon: RefreshCcw, label: 'Devoluciones', action: onRefund },
-          { icon: HandCoins, label: 'Movimientos de Caja', action: onCashMovements },
-          { icon: DollarSign, label: 'Cobros de Deudas', action: onDebtSelect },
-          activeSession
-            ? { icon: Lock, label: 'Cierre de Caja', action: onCloseDay }
-            : { icon: Unlock, label: 'Abrir Caja', action: onOpenRegister },
-          ...(onCustomerDisplay ? [{ icon: Tv, label: 'Visor de Clientes', action: onCustomerDisplay, accent: true }] : []),
-        ];
+  const cashActionItems = isWaiter
+    ? [
+        ...(onShowTables
+          ? [{ icon: Utensils, label: 'Mesas / Salón', description: 'Gestionar mesas activas', action: onShowTables, tone: 'emerald' as const }]
+          : []),
+      ]
+    : [
+        { icon: Receipt, label: 'Ventas del Día', description: 'Historial y reimpresión', action: onDailySales, tone: 'emerald' as const },
+        { icon: DollarSign, label: 'Cobros de Deudas', description: 'Abonos de clientes', action: onDebtSelect, tone: 'default' as const },
+        { icon: HandCoins, label: 'Movimientos de Caja', description: 'Entradas y salidas', action: onCashMovements, tone: 'default' as const },
+        { icon: RefreshCcw, label: 'Devoluciones', description: 'Reembolsos y anulaciones', action: onRefund, tone: 'default' as const },
+        activeSession
+          ? { icon: Lock, label: 'Cierre de Caja', description: 'Finalizar turno actual', action: onCloseDay, tone: 'amber' as const }
+          : { icon: Unlock, label: 'Abrir Caja', description: 'Iniciar turno de ventas', action: onOpenRegister, tone: 'emerald' as const },
+      ];
 
-    return (
-      <Sheet>
-        <SheetTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-10 w-10 text-zinc-400 hover:text-white hover:bg-white/5 rounded-xl transition-all">
+  const showToolsSection = Boolean(onCustomerDisplay || (isMobile && onLayoutModeChange));
+
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        {isMobile ? (
+          <Button
+            id="pos-menu-btn"
+            variant="ghost"
+            size="icon"
+            className="h-10 w-10 text-zinc-400 hover:text-white hover:bg-white/5 rounded-xl transition-all shrink-0"
+          >
             <MenuIcon className="h-6 w-6" />
           </Button>
-        </SheetTrigger>
-        <SheetContent
-          side="left"
-          hideCloseButton
-          className="w-[82vw] max-w-[300px] p-0 flex flex-col gap-0 overflow-hidden bg-background border-r border-border/60 dark:border-white/[0.08] shadow-2xl"
-        >
-          {/* Cabecera fija con safe-area */}
-          <div className="shrink-0 flex items-center justify-between gap-2 pt-[max(1rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-3 pb-3 mobile-landscape:pt-[max(0.625rem,env(safe-area-inset-top))] mobile-landscape:pb-2 border-b border-border/50 dark:border-white/[0.06]">
-            <div className="flex flex-col min-w-0">
-              <SheetTitle className="text-base font-bold leading-tight text-foreground truncate">
-                Menú
-              </SheetTitle>
-              {userName && (
-                <span className="text-[11px] text-muted-foreground truncate mt-0.5">
-                  {userName}
-                </span>
-              )}
+        ) : (
+          <Button
+            id="pos-menu-btn"
+            variant="outline"
+            size="icon"
+            className="h-9 w-9 shrink-0 rounded-xl border-border/70 hover:bg-muted/70"
+          >
+            <MenuIcon className="h-4 w-4" />
+          </Button>
+        )}
+      </SheetTrigger>
+      <SheetContent
+        side="left"
+        hideCloseButton
+        className="w-[84vw] max-w-[320px] sm:w-[320px] h-[100dvh] p-0 flex flex-col gap-0 overflow-hidden bg-background border-r border-border/60 dark:border-white/[0.08] shadow-2xl"
+      >
+        {/* Cabecera fija con usuario y estado de caja */}
+        <div className="shrink-0 pt-[max(1.125rem,env(safe-area-inset-top))] pl-[max(1.125rem,env(safe-area-inset-left))] pr-4 pb-3.5 mobile-landscape:pt-[max(0.625rem,env(safe-area-inset-top))] mobile-landscape:pb-2.5 border-b border-border/50 dark:border-white/[0.07] bg-muted/20 dark:bg-white/[0.015]">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0">
+                <Store className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400" />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <SheetTitle className="text-[15px] font-bold leading-tight text-foreground truncate">
+                  Menú POS
+                </SheetTitle>
+                {userName && (
+                  <span className="text-[11.5px] text-muted-foreground truncate mt-0.5">
+                    {userName}
+                  </span>
+                )}
+              </div>
             </div>
             <SheetClose asChild>
               <button
                 type="button"
                 aria-label="Cerrar menú"
-                className="h-8 w-8 rounded-full bg-muted/60 hover:bg-muted dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-muted-foreground hover:text-foreground flex items-center justify-center transition-all active:scale-95 shrink-0"
+                className="h-8 w-8 rounded-full bg-muted/70 hover:bg-muted dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-muted-foreground hover:text-foreground flex items-center justify-center transition-all active:scale-95 shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
             </SheetClose>
           </div>
 
-          {/* Cuerpo desplazable vertical a lo largo de la pantalla */}
-          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-3 pl-[max(0.75rem,env(safe-area-inset-left))] pr-3 flex flex-col gap-4 mobile-landscape:py-2 mobile-landscape:gap-2.5">
-            {/* Modo del POS & Vista de Catálogo */}
-            <div className="flex flex-col gap-2.5 p-2.5 rounded-2xl bg-muted/40 dark:bg-white/[0.03] border border-border/50 dark:border-white/[0.06]">
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[11px] font-medium text-muted-foreground px-0.5">Modo del POS</span>
-                <div className="grid grid-cols-2 bg-background/80 dark:bg-white/[0.04] p-1 rounded-xl gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => onLayoutModeChange?.('classic')}
-                    className={cn(
-                      "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-lg transition-colors",
-                      layoutMode === 'classic'
-                        ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
-                        : "text-muted-foreground hover:text-foreground hover:bg-transparent"
-                    )}
-                  >
-                    Búsqueda
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => onLayoutModeChange?.('catalog')}
-                    className={cn(
-                      "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-lg transition-colors",
-                      layoutMode === 'catalog'
-                        ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
-                        : "text-muted-foreground hover:text-foreground hover:bg-transparent"
-                    )}
-                  >
-                    Catálogo
-                  </Button>
-                </div>
-              </div>
-
-              {layoutMode === 'catalog' && (
-                <div className="flex flex-col gap-1.5 pt-2 border-t border-border/40 dark:border-white/[0.06]">
-                  <span className="text-[11px] font-medium text-muted-foreground px-0.5">Vista de Catálogo</span>
-                  <div className="grid grid-cols-2 bg-background/80 dark:bg-white/[0.04] p-1 rounded-xl gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => onViewModeChange?.('list')}
-                      className={cn(
-                        "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-lg transition-colors",
-                        viewMode === 'list'
-                          ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
-                          : "text-muted-foreground hover:text-foreground hover:bg-transparent"
-                      )}
-                    >
-                      Lista
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => onViewModeChange?.('grid')}
-                      className={cn(
-                        "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-lg transition-colors",
-                        viewMode === 'grid'
-                          ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
-                          : "text-muted-foreground hover:text-foreground hover:bg-transparent"
-                      )}
-                    >
-                      Cuadros
-                    </Button>
-                  </div>
-                </div>
-              )}
+          {!isWaiter && (
+            <div className="mt-2.5 flex items-center">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border",
+                  activeSession
+                    ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400"
+                    : "bg-amber-500/10 border-amber-500/25 text-amber-600 dark:text-amber-400"
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    activeSession ? "bg-emerald-500" : "bg-amber-500"
+                  )}
+                />
+                {activeSession ? 'Caja abierta' : 'Caja cerrada'}
+              </span>
             </div>
+          )}
+        </div>
 
-            {/* Navegación */}
-            {navigationItems.length > 0 && (
+        {/* Cuerpo desplazable de arriba a abajo, organizado por secciones */}
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-3.5 pl-[max(0.875rem,env(safe-area-inset-left))] pr-3.5 flex flex-col gap-4 mobile-landscape:py-2.5 mobile-landscape:gap-3">
+          {/* 1. Navegación principal */}
+          {navigationItems.length > 0 && (
+            <section className="flex flex-col gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground/75 px-2">
+                Navegación
+              </span>
               <div className="flex flex-col gap-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2 mb-0.5">
-                  Navegación
-                </span>
                 {navigationItems.map(item => {
                   const Icon = item.icon;
                   return (
                     <SheetClose asChild key={item.href}>
-                      <Button
-                        variant="ghost"
+                      <button
+                        type="button"
                         onClick={() => onNavigate(item.href)}
-                        className="w-full h-11 mobile-landscape:h-9 px-3 rounded-xl justify-start gap-3 border border-border/40 dark:border-white/[0.05] bg-muted/30 dark:bg-white/[0.02] hover:bg-muted/70 dark:hover:bg-white/[0.06] text-foreground/90 hover:text-foreground transition-colors active:scale-[0.98] group select-none"
+                        className="w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-xl flex items-center gap-3 border border-transparent hover:border-border/60 dark:hover:border-white/[0.08] bg-transparent hover:bg-muted/60 dark:hover:bg-white/[0.05] text-foreground transition-all active:scale-[0.985] group text-left select-none"
                       >
-                        <Icon className="h-4.5 w-4.5 text-muted-foreground group-hover:text-emerald-500 dark:group-hover:text-emerald-400 transition-colors shrink-0" />
-                        <span className="text-[13px] font-medium truncate flex-1 text-left">
+                        <span className="h-8 w-8 rounded-lg bg-muted/70 dark:bg-white/[0.05] border border-border/50 dark:border-white/[0.06] flex items-center justify-center shrink-0 group-hover:bg-emerald-500/10 group-hover:border-emerald-500/25 transition-colors">
+                          <Icon className="h-4 w-4 text-muted-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" />
+                        </span>
+                        <span className="text-[13.5px] font-semibold truncate flex-1">
                           {item.name}
                         </span>
-                        <ChevronRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-muted-foreground transition-colors shrink-0" />
-                      </Button>
+                        <ChevronRight className="h-4 w-4 text-muted-foreground/40 group-hover:text-muted-foreground group-hover:translate-x-0.5 transition-all shrink-0" />
+                      </button>
                     </SheetClose>
                   );
                 })}
               </div>
-            )}
+            </section>
+          )}
 
-            {/* Operaciones de Caja / POS */}
-            {posActionItems.length > 0 && (
+          {/* 2. Caja y Ventas (o Salón para meseros) */}
+          {cashActionItems.length > 0 && (
+            <section className="flex flex-col gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground/75 px-2">
+                {isWaiter ? 'Salón' : 'Caja y Ventas'}
+              </span>
               <div className="flex flex-col gap-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2 mb-0.5">
-                  {isWaiter ? 'Salón' : 'Caja y Operaciones'}
-                </span>
-                {posActionItems.map((item, idx) => (
-                  <SheetClose asChild key={idx}>
-                    <Button
-                      variant="ghost"
-                      onClick={item.action}
-                      className={cn(
-                        "w-full h-11 mobile-landscape:h-9 px-3 rounded-xl justify-start gap-3 border transition-colors active:scale-[0.98] group select-none",
-                        item.accent
-                          ? "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
-                          : "bg-muted/30 dark:bg-white/[0.02] hover:bg-muted/70 dark:hover:bg-white/[0.06] border-border/40 dark:border-white/[0.05] text-foreground/90 hover:text-foreground"
-                      )}
-                    >
-                      <item.icon
+                {cashActionItems.map((item, idx) => {
+                  const isEmerald = item.tone === 'emerald';
+                  const isAmber = item.tone === 'amber';
+                  return (
+                    <SheetClose asChild key={idx}>
+                      <button
+                        type="button"
+                        onClick={item.action}
                         className={cn(
-                          "h-4.5 w-4.5 transition-colors shrink-0",
-                          item.accent
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-muted-foreground group-hover:text-emerald-500 dark:group-hover:text-emerald-400"
+                          "w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-xl flex items-center gap-3 border transition-all active:scale-[0.985] group text-left select-none",
+                          isEmerald
+                            ? "bg-emerald-500/[0.09] hover:bg-emerald-500/[0.16] border-emerald-500/25"
+                            : isAmber
+                              ? "bg-amber-500/[0.07] hover:bg-amber-500/[0.14] border-amber-500/20"
+                              : "bg-transparent hover:bg-muted/60 dark:hover:bg-white/[0.05] border-transparent hover:border-border/60 dark:hover:border-white/[0.08]"
                         )}
-                      />
-                      <span className={cn("text-[13px] truncate flex-1 text-left", item.accent ? "font-semibold" : "font-medium")}>
-                        {item.label}
-                      </span>
-                      <ChevronRight
-                        className={cn(
-                          "h-4 w-4 transition-colors shrink-0",
-                          item.accent
-                            ? "text-emerald-600/60 dark:text-emerald-400/60"
-                            : "text-muted-foreground/50 group-hover:text-muted-foreground"
-                        )}
-                      />
-                    </Button>
-                  </SheetClose>
-                ))}
+                      >
+                        <span
+                          className={cn(
+                            "h-8 w-8 rounded-lg flex items-center justify-center shrink-0 border transition-colors",
+                            isEmerald
+                              ? "bg-emerald-500/15 border-emerald-500/25 text-emerald-600 dark:text-emerald-400"
+                              : isAmber
+                                ? "bg-amber-500/15 border-amber-500/25 text-amber-600 dark:text-amber-400"
+                                : "bg-muted/70 dark:bg-white/[0.05] border-border/50 dark:border-white/[0.06] text-muted-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 group-hover:bg-emerald-500/10 group-hover:border-emerald-500/25"
+                          )}
+                        >
+                          <item.icon className="h-4 w-4" />
+                        </span>
+                        <div className="flex flex-col min-w-0 flex-1">
+                          <span
+                            className={cn(
+                              "text-[13.5px] leading-tight truncate",
+                              isEmerald
+                                ? "font-semibold text-emerald-700 dark:text-emerald-300"
+                                : isAmber
+                                  ? "font-semibold text-amber-700 dark:text-amber-300"
+                                  : "font-medium text-foreground"
+                            )}
+                          >
+                            {item.label}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground/80 truncate mt-0.5 leading-tight">
+                            {item.description}
+                          </span>
+                        </div>
+                        <ChevronRight
+                          className={cn(
+                            "h-4 w-4 shrink-0 transition-all group-hover:translate-x-0.5",
+                            isEmerald
+                              ? "text-emerald-600/60 dark:text-emerald-400/60"
+                              : isAmber
+                                ? "text-amber-600/60 dark:text-amber-400/60"
+                                : "text-muted-foreground/40 group-hover:text-muted-foreground"
+                          )}
+                        />
+                      </button>
+                    </SheetClose>
+                  );
+                })}
               </div>
-            )}
-          </div>
+            </section>
+          )}
 
-          {/* Pie fijo con Cerrar sesión */}
-          <div className="shrink-0 p-3 pl-[max(0.75rem,env(safe-area-inset-left))] pb-[max(1rem,env(safe-area-inset-bottom))] mobile-landscape:py-2 border-t border-border/50 dark:border-white/[0.06]">
-            <SheetClose asChild>
-              <Button
-                onClick={onLogout}
-                variant="ghost"
-                className="w-full h-11 mobile-landscape:h-9 bg-red-500/10 hover:bg-red-500/15 text-red-500 dark:text-red-400 font-semibold rounded-xl border border-red-500/20 transition-colors text-sm flex items-center justify-center gap-2 active:scale-[0.98]"
-              >
-                <LogOut className="h-4.5 w-4.5" />
-                Salir
-              </Button>
-            </SheetClose>
-          </div>
-        </SheetContent>
-      </Sheet>
-    );
-  }
+          {/* 3. Herramientas y Vista del POS */}
+          {showToolsSection && (
+            <section className="flex flex-col gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground/75 px-2">
+                Herramientas y Vista
+              </span>
+              <div className="flex flex-col gap-2">
+                {onCustomerDisplay && (
+                  <SheetClose asChild>
+                    <button
+                      type="button"
+                      onClick={onCustomerDisplay}
+                      className="w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-xl flex items-center gap-3 border bg-teal-500/[0.08] hover:bg-teal-500/[0.15] border-teal-500/25 transition-all active:scale-[0.985] group text-left select-none"
+                    >
+                      <span className="h-8 w-8 rounded-lg bg-teal-500/15 border border-teal-500/25 flex items-center justify-center shrink-0 text-teal-600 dark:text-teal-400">
+                        <Tv className="h-4 w-4" />
+                      </span>
+                      <div className="flex flex-col min-w-0 flex-1">
+                        <span className="text-[13.5px] font-semibold text-teal-700 dark:text-teal-300 leading-tight truncate">
+                          Visor de Clientes
+                        </span>
+                        <span className="text-[11px] text-muted-foreground/80 truncate mt-0.5 leading-tight">
+                          Segunda pantalla / Tablet
+                        </span>
+                      </div>
+                      <ChevronRight className="h-4 w-4 text-teal-600/60 dark:text-teal-400/60 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    </button>
+                  </SheetClose>
+                )}
 
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button id="pos-menu-btn" variant="outline" size="icon" className="h-9 w-9 shrink-0">
-          <MenuIcon className="h-4 w-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-52 bg-popover shadow-lg">
-        <div className="px-2 py-1.5 text-sm font-semibold">Navegación</div>
-        <DropdownMenuSeparator />
-        {navigationItems.map(item => {
-          const Icon = item.icon;
-          return (
-            <DropdownMenuItem key={item.href} onSelect={() => onNavigate(item.href)} className="cursor-pointer">
-              <Icon className="h-4 w-4 mr-2" />
-              {item.name}
-            </DropdownMenuItem>
-          );
-        })}
-        <DropdownMenuSeparator />
-        {isWaiter ? (
-          onShowTables && (
-            <DropdownMenuItem onSelect={onShowTables} className="cursor-pointer font-medium text-emerald-400">
-              <Utensils className="h-4 w-4 mr-2 text-emerald-400" />
-              Mesas / Salón
-            </DropdownMenuItem>
-          )
-        ) : (
-          <>
-            <DropdownMenuItem onSelect={onDailySales} className="cursor-pointer"><Receipt className="h-4 w-4 mr-2" />Ventas del Día</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onRefund} className="cursor-pointer"><RefreshCcw className="h-4 w-4 mr-2" />Devoluciones / Reembolsos</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onCashMovements} className="cursor-pointer"><HandCoins className="h-4 w-4 mr-2" />Movimientos de Caja (E/S)</DropdownMenuItem>
-            {activeSession ? (
-              <DropdownMenuItem onSelect={onCloseDay} className="cursor-pointer"><Lock className="h-4 w-4 mr-2" />Cierre de Caja (Finalizar Día)</DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem onSelect={onOpenRegister} className="cursor-pointer"><Unlock className="h-4 w-4 mr-2" />Abrir Caja (Iniciar Turno)</DropdownMenuItem>
-            )}
-            <DropdownMenuItem onSelect={onDebtSelect} className="cursor-pointer"><DollarSign className="h-4 w-4 mr-2" />Cobros a Clientes (Deudas)</DropdownMenuItem>
-            {onCustomerDisplay && (
-              <DropdownMenuItem onSelect={onCustomerDisplay} className="cursor-pointer font-bold text-emerald-600 dark:text-emerald-400">
-                <Tv className="h-4 w-4 mr-2 text-emerald-500" />
-                Visor de Clientes (Tablet)
-              </DropdownMenuItem>
-            )}
-          </>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onLogout} className="cursor-pointer text-destructive focus:text-destructive"><LogOut className="h-4 w-4 mr-2" />Cerrar Sesión</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+                {isMobile && onLayoutModeChange && (
+                  <div className="flex flex-col gap-2.5 p-2.5 rounded-xl bg-muted/40 dark:bg-white/[0.03] border border-border/50 dark:border-white/[0.06]">
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[11px] font-medium text-muted-foreground px-0.5">Modo del POS</span>
+                      <div className="grid grid-cols-2 bg-background/80 dark:bg-white/[0.04] p-1 rounded-lg gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => onLayoutModeChange('classic')}
+                          className={cn(
+                            "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-md transition-colors",
+                            layoutMode === 'classic'
+                              ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
+                              : "text-muted-foreground hover:text-foreground hover:bg-transparent"
+                          )}
+                        >
+                          Búsqueda
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => onLayoutModeChange('catalog')}
+                          className={cn(
+                            "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-md transition-colors",
+                            layoutMode === 'catalog'
+                              ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
+                              : "text-muted-foreground hover:text-foreground hover:bg-transparent"
+                          )}
+                        >
+                          Catálogo
+                        </Button>
+                      </div>
+                    </div>
+
+                    {layoutMode === 'catalog' && onViewModeChange && (
+                      <div className="flex flex-col gap-1.5 pt-2 border-t border-border/40 dark:border-white/[0.06]">
+                        <span className="text-[11px] font-medium text-muted-foreground px-0.5">Vista de Catálogo</span>
+                        <div className="grid grid-cols-2 bg-background/80 dark:bg-white/[0.04] p-1 rounded-lg gap-1">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => onViewModeChange('list')}
+                            className={cn(
+                              "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-md transition-colors",
+                              viewMode === 'list'
+                                ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
+                                : "text-muted-foreground hover:text-foreground hover:bg-transparent"
+                            )}
+                          >
+                            Lista
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => onViewModeChange('grid')}
+                            className={cn(
+                              "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-md transition-colors",
+                              viewMode === 'grid'
+                                ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
+                                : "text-muted-foreground hover:text-foreground hover:bg-transparent"
+                            )}
+                          >
+                            Cuadros
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Pie fijo al borde inferior de la pantalla */}
+        <div className="shrink-0 mt-auto p-3.5 pl-[max(0.875rem,env(safe-area-inset-left))] pb-[max(1rem,env(safe-area-inset-bottom))] mobile-landscape:py-2 border-t border-border/50 dark:border-white/[0.07] bg-muted/15 dark:bg-white/[0.015]">
+          <SheetClose asChild>
+            <Button
+              onClick={onLogout}
+              variant="ghost"
+              className="w-full h-11 mobile-landscape:h-9 bg-red-500/10 hover:bg-red-500/15 text-red-500 dark:text-red-400 font-semibold rounded-xl border border-red-500/20 transition-colors text-sm flex items-center justify-center gap-2 active:scale-[0.98]"
+            >
+              <LogOut className="h-4 w-4" />
+              Cerrar Sesión
+            </Button>
+          </SheetClose>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 });
 
