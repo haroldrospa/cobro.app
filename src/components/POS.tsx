@@ -4239,10 +4239,10 @@ const POSActionButtons = React.memo<POSActionButtonsProps>(function POSActionBut
   pendingInvoicesCount,
 }) {
   return (
-    <div className="flex items-center gap-1.5">
-      {/* Indicador de Mesa Seleccionada en Barra Superior */}
+    <div className="flex items-center gap-1.5 shrink-0">
+      {/* Indicador de Mesa Seleccionada */}
       {selectedTable && (
-        <div className="flex items-center h-8 pl-2 pr-1 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-bold shadow-xs gap-1.5 animate-in fade-in">
+        <div className="flex items-center h-8 pl-2 pr-1 rounded-xl border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-bold gap-1.5 animate-in fade-in shrink-0">
           <button
             type="button"
             onClick={onOpenTableSelector}
@@ -4265,150 +4265,155 @@ const POSActionButtons = React.memo<POSActionButtonsProps>(function POSActionBut
         </div>
       )}
 
-      {onGenerateServiceInvoice && !isServices && (
-        <Button
-          variant={isServices ? "default" : "outline"}
-          onClick={onGenerateServiceInvoice}
-          size="sm"
-          className={cn(
-            "h-8 px-2.5 gap-1.5 rounded-lg text-xs font-bold transition-all shadow-xs",
-            isServices
-              ? "bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20 border-emerald-500"
-              : "border-border bg-background hover:bg-accent text-foreground"
-          )}
-          title="Generar Factura de Servicios (Formato Carta)"
-        >
-          <FileText className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">Generar Factura</span>
-        </Button>
-      )}
+      {/* Grupo 1: Acciones de venta / pedidos */}
+      <div className="flex items-center gap-1 shrink-0">
+        {hasItems && (
+          <Button
+            variant="outline"
+            onClick={onSaveOrder}
+            size="sm"
+            className="h-8 px-2.5 gap-1.5 rounded-xl border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-700 dark:text-emerald-300 shadow-none transition-all animate-in fade-in zoom-in-95 duration-100 shrink-0"
+            disabled={isSavingOrder}
+            title="Guardar Pedido (F9)"
+          >
+            <Save className="h-3.5 w-3.5 text-emerald-500" />
+            <span className="hidden sm:inline">
+              {selectedTable ? `Guardar (${selectedTable})` : (currentWebOrderId ? 'Actualizar' : 'Guardar')}
+            </span>
+          </Button>
+        )}
 
-      <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/40 border border-border/40 mr-1">
-        <User className="h-3 w-3 text-muted-foreground" />
-        <div className="flex flex-col text-left">
-          <span className="text-[8px] text-muted-foreground uppercase font-bold tracking-wider leading-none">Cajero</span>
-          <span className="text-[11px] font-bold text-foreground truncate max-w-[120px] leading-tight">{profileName || 'Usuario'}</span>
-        </div>
+        {onGenerateServiceInvoice && !isServices && (
+          <Button
+            variant="outline"
+            onClick={onGenerateServiceInvoice}
+            size="sm"
+            className="h-8 px-2.5 gap-1.5 rounded-xl border-border/60 bg-background hover:bg-muted/70 text-xs font-medium text-foreground shadow-none transition-all shrink-0"
+            title="Generar Factura de Servicios (Formato Carta)"
+          >
+            <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="hidden lg:inline">Factura</span>
+          </Button>
+        )}
+
+        <Button
+          variant="outline"
+          onClick={onOpenAccounts}
+          size="sm"
+          className="h-8 px-2.5 gap-1.5 rounded-xl border-border/60 bg-background hover:bg-muted/70 text-xs font-medium text-foreground shadow-none transition-all shrink-0"
+          title="Ver Cuentas en Espera (F8)"
+        >
+          <ClipboardList className="h-3.5 w-3.5 text-emerald-500" />
+          <span className="hidden sm:inline">Cuentas</span>
+        </Button>
+
+        {isServices ? (
+          <Button
+            variant="outline"
+            onClick={onOpenPendingInvoices}
+            size="sm"
+            className={cn(
+              "h-8 px-2.5 gap-1.5 rounded-xl text-xs font-medium shadow-none transition-all cursor-pointer shrink-0",
+              pendingInvoicesCount && pendingInvoicesCount > 0
+                ? "border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 font-semibold"
+                : "border-border/60 bg-background hover:bg-muted/70 text-foreground"
+            )}
+            title="Ver Facturas Pendientes de Pago"
+          >
+            <Clock className="h-3.5 w-3.5 text-amber-500" />
+            <span className="hidden sm:inline">Pendientes</span>
+            {Boolean(pendingInvoicesCount && pendingInvoicesCount > 0) && (
+              <span className="bg-amber-500 text-zinc-950 text-[10px] font-black rounded-full h-4 min-w-4 px-1 flex items-center justify-center">
+                {pendingInvoicesCount}
+              </span>
+            )}
+          </Button>
+        ) : onOpenQuotes ? (
+          <Button
+            variant="outline"
+            onClick={onOpenQuotes}
+            size="sm"
+            className={cn(
+              "h-8 px-2.5 gap-1.5 rounded-xl text-xs font-medium shadow-none transition-all cursor-pointer shrink-0",
+              quotesCount && quotesCount > 0
+                ? "border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 font-semibold"
+                : "border-border/60 bg-background hover:bg-muted/70 text-foreground"
+            )}
+            title="Ver Cotizaciones guardadas en el POS"
+          >
+            <FileText className="h-3.5 w-3.5 text-amber-500" />
+            <span className="hidden sm:inline">Cotizaciones</span>
+            {Boolean(quotesCount && quotesCount > 0) && (
+              <span className="bg-amber-500 text-zinc-950 text-[10px] font-black rounded-full h-4 min-w-4 px-1 flex items-center justify-center">
+                {quotesCount}
+              </span>
+            )}
+          </Button>
+        ) : null}
       </div>
 
-      {hasItems && (
+      {/* Separador sutil */}
+      <div className="h-4 w-px bg-border/60 mx-0.5 hidden sm:block shrink-0" />
+
+      {/* Grupo 2: Canales y Herramientas */}
+      <div className="flex items-center gap-1 shrink-0">
         <Button
           variant="outline"
-          onClick={onSaveOrder}
+          onClick={onShowWebSales}
           size="sm"
-          className="h-8 px-2.5 gap-1.5 rounded-lg border-border bg-background hover:bg-accent text-xs font-semibold text-foreground shadow-xs transition-all animate-in fade-in zoom-in-95 duration-100"
-          disabled={isSavingOrder}
-          title="Guardar Pedido (F9)"
+          className={cn(
+            "h-8 px-2.5 gap-1.5 rounded-xl relative text-xs font-medium transition-all shadow-none shrink-0",
+            webOrdersCount > 0
+              ? "bg-emerald-500 text-zinc-950 font-bold border-emerald-500 hover:bg-emerald-400"
+              : "border-border/60 bg-background hover:bg-muted/70 text-foreground"
+          )}
+          title="Pedidos Web"
         >
-          <Save className="h-3.5 w-3.5 text-primary" />
-          <span className="hidden sm:inline">
-            {selectedTable ? `Guardar (${selectedTable})` : (currentWebOrderId ? 'Actualizar' : 'Guardar')}
-          </span>
-        </Button>
-      )}
-
-      <Button
-        variant="outline"
-        onClick={onOpenAccounts}
-        size="sm"
-        className="h-8 px-2.5 gap-1.5 rounded-lg border-border bg-background hover:bg-accent text-xs font-semibold text-foreground shadow-xs transition-all"
-        title="Ver Cuentas en Espera (F8)"
-      >
-        <ClipboardList className="h-3.5 w-3.5 text-primary" />
-        <span className="hidden sm:inline">Cuentas</span>
-      </Button>
-
-      {/* Para servicios: botón Pendiente de Pago en barra superior (abre el modal con las facturas pendientes) */}
-      {isServices ? (
-        <Button
-          variant="outline"
-          onClick={onOpenPendingInvoices}
-          size="sm"
-          className="h-8 px-2.5 gap-1.5 rounded-lg border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-700 dark:text-amber-400 shadow-xs transition-all cursor-pointer"
-          title="Ver Facturas Pendientes de Pago"
-        >
-          <Clock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-          <span className="hidden sm:inline">Pendiente de pago</span>
-          <span className="sm:hidden">Pendientes</span>
-          {Boolean(pendingInvoicesCount && pendingInvoicesCount > 0) && (
-            <span className="bg-amber-600 text-white text-[9px] font-black rounded-full h-4 min-w-4 px-1 flex items-center justify-center ml-0.5">
-              {pendingInvoicesCount}
+          <Store className={cn("h-3.5 w-3.5", webOrdersCount > 0 ? "text-zinc-950" : "text-emerald-500")} />
+          <span className="hidden md:inline">Web</span>
+          {webOrdersCount > 0 && (
+            <span className="bg-destructive text-destructive-foreground text-[9px] font-black rounded-full h-4 min-w-4 px-1 flex items-center justify-center">
+              {webOrdersCount > 9 ? '9+' : webOrdersCount}
             </span>
           )}
         </Button>
-      ) : onOpenQuotes ? (
-        <Button
-          variant="outline"
-          onClick={onOpenQuotes}
-          size="sm"
-          className="h-8 px-2.5 gap-1.5 rounded-lg border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-700 dark:text-amber-400 shadow-xs transition-all cursor-pointer"
-          title="Ver Cotizaciones guardadas en el POS"
-        >
-          <FileText className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-          <span className="hidden sm:inline">Cotizaciones</span>
-          {Boolean(quotesCount && quotesCount > 0) && (
-            <span className="bg-amber-600 text-white text-[9px] font-black rounded-full h-4 min-w-4 px-1 flex items-center justify-center ml-0.5">
-              {quotesCount}
-            </span>
-          )}
-        </Button>
-      ) : null}
 
-      <Button
-        variant="outline"
-        onClick={onShowWebSales}
-        size="sm"
-        className={`h-8 px-2.5 gap-1.5 rounded-lg relative font-bold text-xs transition-all shadow-none ${
-          webOrdersCount > 0 
-            ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90' 
-            : 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/20'
-        }`}
-        title="Pedidos Web"
-      >
-        <Store className="h-3.5 w-3.5" />
-        <span className="hidden md:inline">Web</span>
-        {webOrdersCount > 0 && (
-          <span className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground text-[9px] font-black rounded-full h-4 min-w-4 px-1 flex items-center justify-center ring-2 ring-background">
-            {webOrdersCount > 9 ? '9+' : webOrdersCount}
-          </span>
+        {onOpenDigitalServices && (
+          <Button
+            variant="outline"
+            onClick={onOpenDigitalServices}
+            size="sm"
+            className="h-8 px-2.5 gap-1.5 rounded-xl border-border/60 bg-background hover:bg-muted/70 text-xs font-medium text-foreground shadow-none transition-all cursor-pointer shrink-0"
+            title="Venta de Servicios Digitales y Recargas (RecargameYa)"
+          >
+            <Smartphone className="h-3.5 w-3.5 text-emerald-500" />
+            <span className="hidden xl:inline">Servicios</span>
+          </Button>
         )}
-      </Button>
 
-      {onOpenDigitalServices && (
+        {onOpenCustomerDisplay && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onOpenCustomerDisplay}
+            className="h-8 px-2.5 gap-1.5 rounded-xl border-border/60 bg-background hover:bg-muted/70 text-xs font-medium text-foreground shadow-none transition-all cursor-pointer shrink-0"
+            title="Vincular Visor de Clientes para Tablet"
+          >
+            <Tv className="h-3.5 w-3.5 text-teal-500" />
+            <span className="hidden 2xl:inline">Visor</span>
+          </Button>
+        )}
+
         <Button
           variant="outline"
-          onClick={onOpenDigitalServices}
-          size="sm"
-          className="h-8 px-2.5 gap-1.5 rounded-lg border-primary/30 bg-primary/10 hover:bg-primary/20 text-xs font-bold text-primary shadow-xs transition-all cursor-pointer"
-          title="Venta de Servicios Digitales y Recargas (RecargameYa)"
+          size="icon"
+          onClick={onToggleFullscreen}
+          className="hidden md:flex h-8 w-8 rounded-xl border-border/60 bg-background text-muted-foreground hover:text-foreground hover:bg-muted/70 shadow-none items-center justify-center shrink-0"
+          title="Pantalla Completa"
         >
-          <Smartphone className="h-3.5 w-3.5 text-primary" />
-          <span className="hidden sm:inline">Servicios</span>
+          {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
         </Button>
-      )}
-
-      {onOpenCustomerDisplay && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onOpenCustomerDisplay}
-          className="h-8 px-2.5 gap-1.5 rounded-lg border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-bold text-emerald-600 dark:text-emerald-400 shadow-xs transition-all cursor-pointer"
-          title="Vincular Visor de Clientes para Tablet"
-        >
-          <Tv className="h-3.5 w-3.5 text-emerald-500" />
-          <span className="hidden sm:inline">Visor</span>
-        </Button>
-      )}
-
-      <Button
-        variant="outline"
-        size="icon"
-        onClick={onToggleFullscreen}
-        className="hidden md:flex h-8 w-8 rounded-lg border-border/40 bg-background text-muted-foreground hover:text-foreground hover:bg-accent shadow-none items-center justify-center shrink-0"
-        title="Pantalla Completa"
-      >
-        {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
-      </Button>
+      </div>
     </div>
   );
 });

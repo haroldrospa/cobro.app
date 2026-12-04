@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useDebounce } from '@/hooks/useDebounce';
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Hash, Barcode, Tag, Package, Asterisk, Search, Settings2, LayoutGrid, List as ListIcon, ScanBarcode, RefreshCcw } from 'lucide-react';
+import { Hash, Barcode, Tag, Package, Asterisk, Search, Settings2, LayoutGrid, List as ListIcon, ScanBarcode, RefreshCcw, ChevronDown } from 'lucide-react';
 import { Product } from '@/hooks/useProducts';
 import { cn } from '@/lib/utils';
 import VariablePriceDialog from './VariablePriceDialog';
@@ -879,6 +879,8 @@ const ProductSearchList = React.memo(React.forwardRef<ProductSearchListHandle, P
   })[gridCols] || ((isAdaptiveScreen || isTablet) ? '82px' : '130px');
 
   const isClassic = mode === 'classic';
+  const activeSearchType = searchTypes.find(t => t.type === searchType) || searchTypes[0];
+  const ActiveSearchIcon = activeSearchType.icon;
 
   return (
     <div className={cn(
@@ -888,118 +890,132 @@ const ProductSearchList = React.memo(React.forwardRef<ProductSearchListHandle, P
       {/* Search Header - Unified for both modes */}
       <div className={cn(
         "border-b bg-card rounded-t-lg",
-        isAdaptiveScreen ? "p-1.5 sm:p-2 space-y-1.5 sm:space-y-2" : "p-3 space-y-3"
+        isAdaptiveScreen ? "p-1.5 sm:p-2 space-y-1.5 sm:space-y-2" : "p-2.5 sm:p-3 space-y-2.5"
       )}>
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {menuButton}
+        {/* Fila 1: Menú y Vista a la izquierda, Acciones rápidas ordenadas a la derecha */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {menuButton}
 
-          {/* Search Type Buttons */}
-          <div className="flex items-center gap-0.5 bg-muted/40 p-0.5 rounded-lg border border-border/40 overflow-x-auto scrollbar-hide shrink min-w-0">
-            {searchTypes.map(({ type, label, icon: Icon }) => (
-              <Button
-                key={type}
-                variant="ghost"
-                size="sm"
-                onClick={() => handleSearchTypeChange(type)}
-                className={cn(
-                  isAdaptiveScreen ? "h-6.5 px-1.5 sm:px-2 text-[11px]" : "h-7 px-2 lg:px-2.5 text-xs",
-                  "gap-1.5 shrink-0 whitespace-nowrap rounded-md font-medium transition-all shadow-none",
-                  searchType === type 
-                    ? "bg-card text-foreground font-semibold shadow-xs border border-border/50" 
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            {/* View Settings */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className={cn(
+                    isAdaptiveScreen ? "h-7 px-2 text-[11px]" : "h-8 px-2.5 text-xs",
+                    "gap-1.5 shrink-0 rounded-xl border-border/60 bg-background hover:bg-muted/70 font-medium text-muted-foreground hover:text-foreground shadow-none"
+                  )}
+                  title="Cambiar vista y columnas del POS"
+                >
+                  <Settings2 className={cn(isAdaptiveScreen ? "h-3 w-3" : "h-3.5 w-3.5")} />
+                  <span className="hidden sm:inline">Vista</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56">
+                <DropdownMenuLabel>Diseño del POS</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => onLayoutModeChange?.('classic')} className="justify-between cursor-pointer">
+                  Clásico (Búsqueda)
+                  {mode === 'classic' && <div className="h-2 w-2 rounded-full bg-primary" />}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onLayoutModeChange?.('catalog')} className="justify-between cursor-pointer">
+                  Catálogo (Grilla)
+                  {mode === 'catalog' && <div className="h-2 w-2 rounded-full bg-primary" />}
+                </DropdownMenuItem>
+
+                {!isClassic && (
+                  <>
+                    <DropdownMenuSeparator />
+
+                    <DropdownMenuLabel>Vista de Productos</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => onViewModeChange?.('list')} className="justify-between cursor-pointer">
+                      <span className="flex items-center gap-2">
+                        <ListIcon className="h-4 w-4" /> Lista
+                      </span>
+                      {viewMode === 'list' && <div className="h-2 w-2 rounded-full bg-primary" />}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => onViewModeChange?.('grid')} className="justify-between cursor-pointer">
+                      <span className="flex items-center gap-2">
+                        <LayoutGrid className="h-4 w-4" /> Cuadros
+                      </span>
+                      {viewMode === 'grid' && <div className="h-2 w-2 rounded-full bg-primary" />}
+                    </DropdownMenuItem>
+
+                    {viewMode === 'grid' && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel>Columnas</DropdownMenuLabel>
+                        <div className="grid grid-cols-5 gap-1 p-1">
+                          {[2, 3, 4, 5, 6].map((cols) => (
+                            <Button
+                              key={cols}
+                              variant={gridCols === cols ? "default" : "outline"}
+                              size="sm"
+                              className="h-8 w-full p-0"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                onGridColsChange?.(cols);
+                              }}
+                            >
+                              {cols}
+                            </Button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </>
                 )}
-                title={label}
-              >
-                <Icon className={cn(isAdaptiveScreen ? "h-2.5 w-2.5" : "h-3 w-3", "opacity-70")} />
-                <span className={cn(
-                  "transition-all duration-200",
-                  searchType === type ? "inline-block" : "hidden xl:inline-block"
-                )}>{label}</span>
-              </Button>
-            ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
-          <div className="flex-1" />
-
-          {/* View Settings */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button 
-                variant="outline" 
-                size="sm" 
-                className={cn(
-                  isAdaptiveScreen ? "h-7 px-2 text-[11px]" : "h-8 px-2.5 text-xs",
-                  "gap-1.5 shrink-0 rounded-lg border-border/40 bg-background hover:bg-accent font-medium text-muted-foreground hover:text-foreground shadow-none"
-                )}
-              >
-                <Settings2 className={cn(isAdaptiveScreen ? "h-3 w-3" : "h-3.5 w-3.5")} />
-                <span className="hidden sm:inline">Vista</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>Diseño del POS</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onLayoutModeChange?.('classic')} className="justify-between cursor-pointer">
-                Clásico (Búsqueda)
-                {mode === 'classic' && <div className="h-2 w-2 rounded-full bg-primary" />}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onLayoutModeChange?.('catalog')} className="justify-between cursor-pointer">
-                Catálogo (Grilla)
-                {mode === 'catalog' && <div className="h-2 w-2 rounded-full bg-primary" />}
-              </DropdownMenuItem>
-
-              {!isClassic && (
-                <>
-                  <DropdownMenuSeparator />
-
-                  <DropdownMenuLabel>Vista de Productos</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => onViewModeChange?.('list')} className="justify-between cursor-pointer">
-                    <span className="flex items-center gap-2">
-                      <ListIcon className="h-4 w-4" /> Lista
-                    </span>
-                    {viewMode === 'list' && <div className="h-2 w-2 rounded-full bg-primary" />}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => onViewModeChange?.('grid')} className="justify-between cursor-pointer">
-                    <span className="flex items-center gap-2">
-                      <LayoutGrid className="h-4 w-4" /> Cuadros
-                    </span>
-                    {viewMode === 'grid' && <div className="h-2 w-2 rounded-full bg-primary" />}
-                  </DropdownMenuItem>
-
-                  {viewMode === 'grid' && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuLabel>Columnas</DropdownMenuLabel>
-                      <div className="grid grid-cols-5 gap-1 p-1">
-                        {[2, 3, 4, 5, 6].map((cols) => (
-                          <Button
-                            key={cols}
-                            variant={gridCols === cols ? "default" : "outline"}
-                            size="sm"
-                            className="h-8 w-full p-0"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              onGridColsChange?.(cols);
-                            }}
-                          >
-                            {cols}
-                          </Button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <div className="shrink-0">
+          <div className="flex items-center justify-end min-w-0 overflow-x-auto no-scrollbar">
             {actionButton}
           </div>
         </div>
 
-        <div className="relative flex-1 group">
+        {/* Fila 2: Filtro de búsqueda compacto + Buscador */}
+        <div className="flex items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className={cn(
+                  "shrink-0 gap-1.5 rounded-xl border-border/50 bg-muted/35 hover:bg-muted/70 text-foreground font-medium shadow-none",
+                  isAdaptiveScreen ? "h-8.5 sm:h-9 px-2.5 text-xs" : "h-11 px-3 text-xs"
+                )}
+                title={`Buscar por: ${activeSearchType.label}`}
+              >
+                <ActiveSearchIcon className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                <span className="hidden sm:inline">{activeSearchType.label}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-44">
+              <DropdownMenuLabel className="text-xs text-muted-foreground">Buscar por</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {searchTypes.map(({ type, label, icon: Icon }) => (
+                <DropdownMenuItem
+                  key={type}
+                  onSelect={() => handleSearchTypeChange(type)}
+                  className="justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Icon className="h-3.5 w-3.5 opacity-75" />
+                    {label}
+                  </span>
+                  {searchType === type && <div className="h-2 w-2 rounded-full bg-emerald-500" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <div className="relative flex-1 min-w-0 group">
           <Search className={cn(
             "absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary",
             isAdaptiveScreen ? "h-3.5 w-3.5" : "h-4 w-4"
@@ -1059,6 +1075,7 @@ const ProductSearchList = React.memo(React.forwardRef<ProductSearchListHandle, P
               <span className="text-[14px]">⏎</span>
               <span>Enter</span>
             </div>
+          </div>
           </div>
         </div>
 
