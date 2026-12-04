@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { useStoreSettings } from '@/hooks/useStoreSettings';
-import { generateProfessionalPDF, CompanyInfo, SaleData } from '@/utils/invoicePdfGenerator';
+import { usePrintSettings } from '@/hooks/usePrintSettings';
+import { generateProfessionalPDF, buildCleanInvoiceHtmlFromSale, CompanyInfo, SaleData } from '@/utils/invoicePdfGenerator';
 import JsBarcode from 'jsbarcode';
 
 export const useInvoiceActions = () => {
     const { toast } = useToast();
     const { settings: storeSettings } = useStoreSettings();
+    const { printSettings, companyInfo: printCompanyInfo } = usePrintSettings();
     const [isEmailLoading, setIsEmailLoading] = useState(false);
 
     const generateBarcode = (text: string): string => {
@@ -27,14 +29,31 @@ export const useInvoiceActions = () => {
         }
     };
 
+    const resolveEffectiveCompanyInfo = (companyInfo: CompanyInfo): CompanyInfo => ({
+        ...printCompanyInfo,
+        ...companyInfo,
+        name: companyInfo?.name || printCompanyInfo?.name || (storeSettings as any)?.store_name || 'Mi Empresa',
+        logo: companyInfo?.logo || printCompanyInfo?.logo || (storeSettings as any)?.logo_url || '',
+        rnc: companyInfo?.rnc || printCompanyInfo?.rnc || (storeSettings as any)?.rnc || '',
+        phone: companyInfo?.phone || printCompanyInfo?.phone || (storeSettings as any)?.phone || '',
+        address: companyInfo?.address || printCompanyInfo?.address || (storeSettings as any)?.address || '',
+        email: companyInfo?.email || printCompanyInfo?.email || (storeSettings as any)?.email || '',
+    });
+
     const handleDownloadPDF = async (companyInfo: CompanyInfo, saleData: SaleData, invoiceNumber: string) => {
         try {
             toast({
                 title: "Generando Factura",
-                description: "Creando PDF profesional...",
+                description: "Creando PDF idéntico al formato de impresión...",
             });
 
-            const doc = await generateProfessionalPDF(companyInfo, saleData, invoiceNumber);
+            const effectiveCompany = resolveEffectiveCompanyInfo(companyInfo);
+            const barcodeDataUrl = printSettings?.showBarcode ? generateBarcode(invoiceNumber) : undefined;
+            const doc = await generateProfessionalPDF(effectiveCompany, saleData, invoiceNumber, {
+                storeSettings,
+                printSettings,
+                barcodeDataUrl,
+            });
             doc.save(`${invoiceNumber}.pdf`);
 
             toast({
@@ -74,7 +93,15 @@ export const useInvoiceActions = () => {
         });
 
         try {
-            const doc = await generateProfessionalPDF(companyInfo, saleData, invoiceNumber);
+            const effectiveCompany = resolveEffectiveCompanyInfo(companyInfo);
+            const barcodeDataUrl = generateBarcode(invoiceNumber);
+            const pdfOptions = {
+                storeSettings,
+                printSettings,
+                barcodeDataUrl: printSettings?.showBarcode ? barcodeDataUrl : undefined,
+            };
+            const { htmlContent } = await buildCleanInvoiceHtmlFromSale(effectiveCompany, saleData, invoiceNumber, pdfOptions);
+            const doc = await generateProfessionalPDF(effectiveCompany, saleData, invoiceNumber, pdfOptions);
             const pdfBlob = doc.output('blob');
 
             const base64data = await new Promise<string>((resolve, reject) => {
@@ -88,8 +115,6 @@ export const useInvoiceActions = () => {
                 reader.onerror = reject;
             });
 
-            const barcodeDataUrl = generateBarcode(invoiceNumber);
-
             const response = await fetch('https://hkzgxdmnvyoviwketxva.supabase.co/functions/v1/send-invoice-email', {
                 method: 'POST',
                 headers: {
@@ -100,8 +125,9 @@ export const useInvoiceActions = () => {
                     saleData: {
                         ...saleData,
                         invoiceNumber,
-                        companyInfo
+                        companyInfo: effectiveCompany
                     },
+                    invoiceHtml: htmlContent,
                     barcodeDataUrl,
                     pdfBase64: base64data,
                     emailGreeting: storeSettings?.email_greeting || '¡Hola!',

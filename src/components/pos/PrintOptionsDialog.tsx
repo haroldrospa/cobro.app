@@ -1148,7 +1148,7 @@ const PrintOptionsDialog: React.FC<PrintOptionsDialogProps> = ({
     const invoiceData = {
       invoiceNumber: invoiceNumber,
       invoicePrefix: storeSettings?.invoice_prefix || 'FAC-',
-      date: new Date(),
+      date: (saleData as any)?.created_at ? new Date((saleData as any).created_at) : new Date(),
       items: items.map(item => ({
         name: item.name || item.product_name || item.description || item.product?.name || 'Servicio / Concepto',
         quantity: Number(item.quantity) || 1,

@@ -88,6 +88,9 @@ import autoTable from 'jspdf-autotable';
 // falta para simplemente ver reportes, solo al exportar a Excel.
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { useCompanySettings } from '@/hooks/useCompanySettings';
+import { useStoreSettings } from '@/hooks/useStoreSettings';
+import { usePrintSettings } from '@/hooks/usePrintSettings';
+import { generateProfessionalPDF } from '@/utils/invoicePdfGenerator';
 import { generateStatementPDF } from '@/utils/statementPdfGenerator';
 import { useInvoiceTypes } from '@/hooks/useInvoiceTypes';
 import { supabase } from '@/integrations/supabase/client';
@@ -169,6 +172,8 @@ const Reports = () => {
   const { data: employees = [] } = useEmployees();
   const { data: customerBalancesInfo } = useAllCustomersBalances();
   const { settings: companySettings } = useCompanySettings();
+  const { settings: storeSettings } = useStoreSettings();
+  const { printSettings, companyInfo: printCompanyInfo } = usePrintSettings();
 
   // Dialog States
   const [selectedClosing, setSelectedClosing] = useState<DailyClosing | null>(null);
@@ -994,6 +999,7 @@ const Reports = () => {
             quantity,
             unit_price,
             total,
+            tax_amount,
             product:products(name)
           `)
           .eq('sale_id', sale.id);
@@ -1003,71 +1009,35 @@ const Reports = () => {
       }
     }
 
-    const doc = new jsPDF();
-    const pageWidth = doc.internal.pageSize.width;
+    const invoiceNum = (sale as any).encf || sale.invoice_number || 'ref';
+    const companyInfo = {
+      name: printCompanyInfo?.name || companySettings?.company_name || (storeSettings as any)?.store_name || 'Mi Empresa',
+      logo: printCompanyInfo?.logo || companySettings?.logo_url || '',
+      logoSize: printCompanyInfo?.logoSize,
+      logoInvoiceSize: printCompanyInfo?.logoInvoiceSize,
+      rnc: printCompanyInfo?.rnc || companySettings?.rnc_number || '',
+      phone: printCompanyInfo?.phone || companySettings?.phone || '',
+      address: printCompanyInfo?.address || companySettings?.address || '',
+      email: printCompanyInfo?.email || companySettings?.email || '',
+    };
 
-    // Header
-    doc.setFontSize(18);
-    doc.setFont('helvetica', 'bold');
-    doc.text(companySettings?.company_name || 'Factura de Venta', pageWidth / 2, 20, { align: 'center' });
-
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'normal');
-    if (companySettings?.rnc_number) doc.text(`RNC: ${companySettings.rnc_number}`, pageWidth / 2, 26, { align: 'center' });
-    if (companySettings?.phone) doc.text(`Tel: ${companySettings.phone}`, pageWidth / 2, 31, { align: 'center' });
-    doc.text(`Fecha: ${format(new Date(sale.created_at), 'dd/MM/yyyy hh:mm a')}`, pageWidth / 2, 36, { align: 'center' });
-
-    // Separator
-    doc.line(10, 42, pageWidth - 10, 42);
-
-    // Client Info
-    doc.setFontSize(11);
-    doc.text(`Factura #: ${sale.invoice_number || 'S/N'}`, 15, 52);
-    doc.text(`Cliente: ${sale.customer?.name || 'Consumidor Final'}`, 15, 58);
-    if (sale.customer?.rnc) doc.text(`RNC/Cédula: ${sale.customer.rnc}`, 15, 64);
-
-    // Items Table
-    const head = [['Cant.', 'Descripción', 'Precio', 'Total']];
-    const body = items.map(item => [
-      (item.quantity || 1).toString(),
-      item.product?.name || (item as any).product_name || (item as any).name || (item as any).description || 'Servicio / Concepto',
-      `$${Number(item.unit_price ?? (item as any).price ?? 0).toLocaleString()}`,
-      `$${Number(item.total ?? ((item.quantity || 1) * Number(item.unit_price ?? (item as any).price ?? 0))).toLocaleString()}`
-    ]);
-
-    autoTable(doc, {
-      startY: 75,
-      head: head,
-      body: body,
-      theme: 'plain',
-      styles: { fontSize: 10, cellPadding: 2 },
-      headStyles: { fillColor: [220, 220, 220], textColor: 20, fontStyle: 'bold' },
-      columnStyles: {
-        0: { halign: 'center', cellWidth: 20 },
-        2: { halign: 'right', cellWidth: 30 },
-        3: { halign: 'right', cellWidth: 30 }
+    const doc = await generateProfessionalPDF(
+      companyInfo,
+      {
+        ...(sale as any),
+        sale_items: items,
+      },
+      invoiceNum,
+      {
+        storeSettings,
+        printSettings,
       }
-    });
-
-    // Totals
-    const finalY = (doc as any).lastAutoTable.finalY + 10;
-
-    doc.setFontSize(10);
-    doc.text(`Subtotal:`, pageWidth - 60, finalY);
-    doc.text(`$${(sale.subtotal || 0).toLocaleString()}`, pageWidth - 15, finalY, { align: 'right' });
-
-    doc.text(`Impuestos:`, pageWidth - 60, finalY + 6);
-    doc.text(`$${(sale.tax_total || 0).toLocaleString()}`, pageWidth - 15, finalY + 6, { align: 'right' });
-
-    doc.setFontSize(12);
-    doc.setFont('helvetica', 'bold');
-    doc.text(`TOTAL:`, pageWidth - 60, finalY + 14);
-    doc.text(`$${sale.total.toLocaleString()}`, pageWidth - 15, finalY + 14, { align: 'right' });
+    );
 
     if (returnBlob) {
       return doc.output('blob');
     } else {
-      doc.save(`${(sale as any).encf || sale.invoice_number || 'ref'}.pdf`);
+      doc.save(`${invoiceNum}.pdf`);
       toast({ title: 'PDF Descargado', description: 'La factura se ha guardado correctamente.' });
     }
   };

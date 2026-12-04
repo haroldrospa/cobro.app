@@ -1,6 +1,6 @@
-// jsPDF/autotable (~500KB juntos) se importan dinámicamente dentro de cada
-// función — este módulo se importa desde varios diálogos del POS solo por
-// sus tipos, y no queremos arrastrar esas libs a cada uno de ellos.
+// jsPDF/html2canvas se importan dinámicamente dentro de cada función —
+// este módulo se importa desde varios diálogos del POS solo por sus tipos,
+// y no queremos arrastrar esas libs a cada uno de ellos.
 
 export interface InvoiceItem {
     name: string;
@@ -14,12 +14,21 @@ export interface InvoiceItem {
 export interface Customer {
     name: string;
     rnc?: string;
+    phone?: string;
+    address?: string;
+    email?: string;
 }
 
 export interface SaleData {
-    items: InvoiceItem[];
+    items?: InvoiceItem[];
+    sale_items?: any[];
     total: number;
-    paymentMethod: string;
+    subtotal?: number;
+    tax_total?: number;
+    paymentMethod?: string;
+    payment_method?: string;
+    payment_status?: string;
+    paymentStatus?: string;
     change?: number;
     customer?: Customer;
     customerDebt?: number;
@@ -34,11 +43,15 @@ export interface SaleData {
     qrcodeUrl?: string;
     securityCode?: string;
     signatureDate?: string;
+    created_at?: string;
+    profile?: { full_name?: string };
 }
 
 export interface CompanyInfo {
     name: string;
     logo?: string | null;
+    logoSize?: number;
+    logoInvoiceSize?: number;
     rnc?: string | null;
     phone?: string | null;
     address?: string | null;
@@ -46,242 +59,169 @@ export interface CompanyInfo {
     website?: string | null;
 }
 
-export const generateProfessionalPDF = async (companyInfo: CompanyInfo, saleData: SaleData, invoiceNumber: string) => {
-    const { jsPDF } = await import('jspdf');
-    const { default: autoTable } = await import('jspdf-autotable');
-    const doc = new jsPDF({
-        orientation: 'p',
-        unit: 'mm',
-        format: 'a4'
+export interface GenerateProfessionalPDFOptions {
+    paperSize?: string;
+    storeSettings?: any;
+    printSettings?: any;
+    barcodeDataUrl?: string;
+}
+
+export const buildCleanInvoiceHtmlFromSale = async (
+    companyInfo: CompanyInfo,
+    saleData: SaleData,
+    invoiceNumber: string,
+    options?: GenerateProfessionalPDFOptions
+): Promise<{ htmlContent: string; paperSize: string }> => {
+    const { generateCleanInvoiceHTML } = await import('./generateCleanInvoiceHTML');
+    const s = saleData as any;
+    const storeSettings = options?.storeSettings;
+    const printSettings = options?.printSettings;
+
+    const savedPaper = typeof window !== 'undefined'
+        ? localStorage.getItem('cobro_preferred_paper_size')
+        : null;
+    const validPaperSizes = ['58mm', '80mm', 'carta', 'A4', 'letter'];
+    const paperSize = options?.paperSize
+        || (savedPaper && validPaperSizes.includes(savedPaper) ? savedPaper : null)
+        || printSettings?.paperSize
+        || 'carta';
+
+    const rawItems = (Array.isArray(s.items) && s.items.length > 0)
+        ? s.items
+        : (Array.isArray(s.sale_items) ? s.sale_items : []);
+
+    const normalizedItems = rawItems.map((item: any) => {
+        const qty = Number(item.quantity) || 1;
+        const unitPrice = Number(item.price ?? item.unit_price ?? 0);
+        const total = Number(item.total ?? (qty * unitPrice));
+        const name = item.name || item.product?.name || item.product_name || item.description || 'Servicio / Concepto';
+        return {
+            name,
+            quantity: qty,
+            price: unitPrice,
+            total,
+            comment: item.comment || (item.description && item.description !== name ? item.description : undefined),
+        };
     });
 
-    // Use provided logo or fallback to the one we just created for them if it's Mamajuana
-    const logoUrl = companyInfo.logo || (companyInfo.name?.toLowerCase().includes('mamajuana') ? '/mamajuana-logo.png' : null);
+    const rawInvNum = String(invoiceNumber || s.encf || s.invoice_number || s.invoiceNumber || '000001');
+    const isQuote = Boolean(s.isQuotation || s.is_quotation || rawInvNum.startsWith('COT'));
+    const isInternal = !isQuote && (rawInvNum.startsWith('FAC') || s.invoiceType === 'FAC');
+    const isElectronic = !isInternal && !isQuote && Boolean(
+        s.isElectronic || s.is_electronic || (s.encf && String(s.encf).startsWith('E')) || rawInvNum.startsWith('E')
+    );
 
-    // --- 1. Top Header Area (Company Identity) ---
-    if (logoUrl) {
-        try {
-            const imgProps = doc.getImageProperties(logoUrl);
-            const maxWidth = 35;
-            const maxHeight = 25;
-            const ratio = imgProps.width / imgProps.height;
+    const totalNum = Number(s.total) || normalizedItems.reduce((acc: number, it: any) => acc + it.total, 0);
+    const defaultTaxRate = Number(storeSettings?.default_tax_rate ?? 18);
 
-            let imgW = maxWidth;
-            let imgH = maxWidth / ratio;
-
-            if (imgH > maxHeight) {
-                imgH = maxHeight;
-                imgW = maxHeight * ratio;
-            }
-
-            const xPos = 15;
-            const yPos = 10;
-            doc.addImage(logoUrl, 'PNG', xPos, yPos, imgW, imgH, undefined, 'FAST');
-        } catch (e) {
-            console.warn("Could not add logo to PDF:", e);
-            doc.addImage(logoUrl, 'PNG', 15, 10, 35, 25, undefined, 'FAST');
-        }
+    let taxAmount = 0;
+    if (s.tax_total !== undefined && s.tax_total !== null) {
+        taxAmount = Number(s.tax_total) || 0;
+    } else if (s.tax !== undefined && s.tax !== null) {
+        taxAmount = Number(s.tax) || 0;
+    } else if (rawItems.some((it: any) => it.tax_amount !== undefined && it.tax_amount !== null)) {
+        taxAmount = rawItems.reduce((acc: number, it: any) => acc + (Number(it.tax_amount) || 0), 0);
     }
 
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(22);
-    doc.setTextColor(40, 40, 40);
-    // Move text further right if logo exists
-    doc.text(String(companyInfo.name || 'MI EMPRESA'), 195, 25, { align: 'right' });
+    const taxRate = taxAmount > 0.005
+        ? Number(s.taxRate ?? s.tax_rate ?? defaultTaxRate)
+        : 0;
+    if (taxAmount <= 0.005) taxAmount = 0;
 
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.setTextColor(100, 100, 100);
-    let headerY = 32;
-    if (companyInfo.rnc) {
-        doc.text(`RNC: ${companyInfo.rnc}`, 195, headerY, { align: 'right' });
-        headerY += 5;
-    }
-    if (companyInfo.phone) {
-        doc.text(`Tel: ${companyInfo.phone}`, 195, headerY, { align: 'right' });
-        headerY += 5;
-    }
-    if (companyInfo.address) {
-        const addrLines = doc.splitTextToSize(String(companyInfo.address), 80);
-        doc.text(addrLines, 195, headerY, { align: 'right' });
-        headerY += (addrLines.length * 5);
+    const subtotalAmount = s.subtotal !== undefined && s.subtotal !== null && taxAmount === 0
+        ? Number(s.subtotal)
+        : Math.max(0, totalNum - taxAmount);
+
+    const tipItem = rawItems.find((it: any) =>
+        it.id === 'legal-tip-10' || String(it.name || it.product?.name || '').toLowerCase().includes('10% de ley')
+    );
+    let legalTipAmount = Number(s.totals?.legalTip ?? s.legalTip ?? s.legal_tip ?? 0);
+    if (!legalTipAmount && tipItem) {
+        legalTipAmount = Number(tipItem.total ?? tipItem.price ?? tipItem.unit_price ?? 0);
     }
 
-    const isElectronic = saleData.isElectronic || saleData.is_electronic || !!saleData.encf || invoiceNumber.startsWith('E');
+    const rawPaymentMethod = s.paymentMethod || s.payment_method || 'Efectivo';
+    const isCredit = String(rawPaymentMethod).toLowerCase().includes('credit') || String(rawPaymentMethod).toLowerCase().includes('crédito');
+    const paymentStatus = s.payment_status || s.paymentStatus || (isCredit ? 'pending' : 'paid');
+    const isPendingPayment = s.is_pending_payment ?? (paymentStatus === 'pending' || isCredit);
 
-    // Robust Security Code extraction & fallback generation
-    const securityCode = (() => {
-        let code = saleData.codigo_seguridad || saleData.securityCode;
-        if (!code || code === 'undefined') {
-            const qUrl = saleData.qrcode_url || saleData.qrcodeUrl;
-            if (qUrl) {
-                try {
-                    const urlObj = new URL(qUrl);
-                    const parsed = urlObj.searchParams.get('CodigoSeguridad');
-                    if (parsed && parsed !== 'undefined') code = parsed;
-                } catch (_) {
-                    const match = qUrl.match(/[?&]CodigoSeguridad=([^&]+)/i);
-                    if (match && match[1] !== 'undefined') code = match[1];
-                }
-            }
-        }
-        if (code === 'undefined' || code === 'null') code = '';
-        return code;
-    })();
+    const bankAccounts = storeSettings?.bank_accounts
+        || (Array.isArray(storeSettings?.payment_methods)
+            ? storeSettings.payment_methods.find((m: any) => m.id === 'transfer' || m.id === 'bank')?.bank_accounts
+            : [])
+        || [];
 
-    const signatureDate = saleData.fecha_firma || saleData.signatureDate || new Date().toISOString();
+    const companyData = {
+        name: companyInfo?.name || storeSettings?.store_name || 'Mi Empresa',
+        logo: companyInfo?.logo || storeSettings?.logo_url || storeSettings?.logo || '',
+        logoSize: Math.max(companyInfo?.logoInvoiceSize || companyInfo?.logoSize || 100, 95),
+        rnc: companyInfo?.rnc || storeSettings?.rnc || '',
+        phone: companyInfo?.phone || storeSettings?.phone || '',
+        address: companyInfo?.address || storeSettings?.address || '',
+        email: companyInfo?.email || storeSettings?.email || '',
+        pageMargin: printSettings?.pageMargin || '0mm',
+        containerPadding: printSettings?.containerPadding || '4px',
+        logoMarginBottom: printSettings?.logoMarginBottom || '6px',
+        fontSize: printSettings?.fontSize,
+        paperSize,
+    };
 
-    const customerStartY = 95;
-    const tableStartY = 120;
-    const boxHeight = 22;
-    doc.setDrawColor(220, 220, 220);
-    doc.setFillColor(248, 250, 252);
-    doc.roundedRect(15, 65, 180, boxHeight, 2, 2, 'FD');
+    const invoiceData = {
+        invoiceNumber: rawInvNum,
+        invoicePrefix: storeSettings?.invoice_prefix || 'FAC-',
+        date: s.created_at ? new Date(s.created_at) : new Date(),
+        items: normalizedItems,
+        subtotal: subtotalAmount,
+        tax: taxAmount,
+        taxRate,
+        legalTip: legalTipAmount,
+        total: totalNum,
+        currency: s.currency || storeSettings?.currency || 'DOP',
+        paymentTerms: storeSettings?.payment_terms?.toString(),
+        footerText: storeSettings?.invoice_footer_text,
+        showBarcode: isElectronic ? false : Boolean(printSettings?.showBarcode && options?.barcodeDataUrl),
+        barcodeDataUrl: options?.barcodeDataUrl,
+        loyaltyPointsEarned: s.loyaltyPointsEarned,
+        loyaltyPoints: s.loyaltyPoints,
+        customerName: s.customer?.name || s.customer_name,
+        customerRnc: s.customer?.rnc || s.customer_rnc,
+        customerPhone: s.customer?.phone || s.customer_phone,
+        customerAddress: s.customer?.address || s.customer_address,
+        cashierName: s.cashier_name || s.profile?.full_name || s.user?.full_name,
+        paymentMethod: rawPaymentMethod,
+        amountPaid: Number(s.cashReceived ?? s.cash_received ?? s.amount_paid ?? s.amountPaid ?? totalNum),
+        change: Number(s.change ?? 0),
+        isElectronic,
+        isQuotation: isQuote,
+        encf: s.encf || (isElectronic ? rawInvNum : undefined),
+        securityCode: isInternal ? undefined : (s.codigo_seguridad || s.securityCode || undefined),
+        signatureDate: isInternal ? undefined : (s.fecha_firma || s.signatureDate || undefined),
+        qrCodeUrl: isInternal ? undefined : (s.qrcode_url || s.qrcodeUrl || undefined),
+        paymentStatus,
+        isPendingPayment,
+        bankAccounts,
+    };
 
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(20);
-    doc.setTextColor(26, 32, 44);
-    doc.text(`${isElectronic ? 'e-CF' : 'NCF'}: ${invoiceNumber}`, 20, 80);
+    return {
+        htmlContent: generateCleanInvoiceHTML(companyData, invoiceData),
+        paperSize,
+    };
+};
 
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.setTextColor(113, 128, 150);
-    doc.text(`FECHA: ${new Date().toLocaleDateString('es-DO')} ${new Date().toLocaleTimeString('es-DO')}`, 130, 75);
-    const pMethodMap: Record<string, string> = { cash: 'EFECTIVO', card: 'TARJETA', transfer: 'TRANSFERENCIA', credit: 'CRÉDITO', check: 'CHEQUE', split: 'PAGO MIXTO' };
-    const pMethodLabel = pMethodMap[(saleData.paymentMethod || '').toLowerCase()] || saleData.paymentMethod?.toUpperCase() || 'CONTADO';
-    doc.text(`PAGO: ${pMethodLabel}`, 130, 81);
-
-    // Add employee name if available
-    // @ts-ignore - profile property might not be in the strict interface yet but passed at runtime
-    if ((saleData as any).profile?.full_name) {
-        doc.setFontSize(9);
-        // @ts-ignore
-        doc.text(`LE ATENDIÓ: ${(saleData as any).profile.full_name.toUpperCase()}`, 130, isElectronic ? 97 : 87);
-    }
-
-    // --- 3. Customer Section ---
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(11);
-    doc.setTextColor(40, 40, 40);
-    doc.text('INFORMACIÓN DEL CLIENTE:', 15, customerStartY);
-    doc.setDrawColor(200, 200, 200);
-    doc.line(15, customerStartY + 2, 195, customerStartY + 2);
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(12);
-    doc.text(saleData.customer ? String(saleData.customer.name) : 'CLIENTE FINAL / VENTA AL CONTADO', 15, customerStartY + 10);
-
-    if (saleData.customer?.rnc) {
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(10);
-        doc.text(`RNC/Cédula: ${saleData.customer.rnc}`, 15, customerStartY + 15);
-    }
-
-    // --- 4. Products Table ---
-    const tableData = (saleData.items || []).map((item) => {
-        let description = String(item.name || 'Producto');
-        if (item.comment) {
-            description += `\n(Nota: ${item.comment})`;
-        }
-        return [
-            description,
-            Number(item.quantity || 0),
-            `$${Number(item.price || item.unit_price || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-            `$${(Number(item.price || item.unit_price || 0) * Number(item.quantity || 0)).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
-        ];
-    });
-
-    autoTable(doc, {
-        head: [['Descripción del Producto/Servicio', 'Cantidad', 'Precio Unitario', 'Valor Total']],
-        body: tableData,
-        startY: tableStartY,
-        theme: 'striped',
-        headStyles: { fillColor: [26, 32, 44], textColor: 255, fontSize: 10, fontStyle: 'bold', halign: 'center' },
-        styles: { fontSize: 10, cellPadding: 4, textColor: [50, 50, 50] },
-        columnStyles: { 0: { cellWidth: 'auto' }, 1: { halign: 'center', cellWidth: 25 }, 2: { halign: 'right', cellWidth: 35 }, 3: { halign: 'right', cellWidth: 35 } }
-    });
-
-    // --- 5. Summary Section ---
-    // @ts-ignore - lastAutoTable exists on the doc instance added by the plugin
-    const finalY = (doc as any).lastAutoTable?.finalY + 10;
-    const summaryLeft = 130;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.setTextColor(100, 100, 100);
-
-    const subtotal = Number(saleData.total || 0) / 1.18;
-    const itbis = Number(saleData.total || 0) - subtotal;
-
-    doc.text('Subtotal:', summaryLeft, finalY);
-    doc.text(`$${subtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, 195, finalY, { align: 'right' });
-
-    doc.text('ITBIS (18%):', summaryLeft, finalY + 7);
-    doc.text(`$${itbis.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, 195, finalY + 7, { align: 'right' });
-
-    doc.setDrawColor(200, 200, 200);
-    doc.line(summaryLeft, finalY + 10, 195, finalY + 10);
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(14);
-    doc.setTextColor(0, 0, 0);
-    doc.text('TOTAL DOP:', summaryLeft, finalY + 18);
-    doc.text(`$${Number(saleData.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`, 195, finalY + 18, { align: 'right' });
-
-    // --- 6. Footer ---
-    const pageHeight = doc.internal.pageSize.height;
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(8);
-    doc.setTextColor(150, 150, 150);
-    doc.text('Esta factura electrónica es un comprobante fiscal válido según las regulaciones locales.', 105, pageHeight - 20, { align: 'center' });
-    doc.text('¡Gracias por su preferencia!', 105, pageHeight - 15, { align: 'center' });
-
-    // --- 7. Watermark (All Pages) ---
-    const pageCount = (doc.internal as any).getNumberOfPages();
-    for (let i = 1; i <= pageCount; i++) {
-        doc.setPage(i);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(20); // Increased from 10 for better visibility
-        doc.setTextColor(120, 120, 120); // Slightly darker gray for better visibility
-        doc.text("COBRO", 105, pageHeight - 4, { align: 'center' });
-    }
-
-    // --- 8. Add QR Code if electronic ---
-    const qrUrl = saleData.qrcode_url || saleData.qrcodeUrl;
-    if (isElectronic && qrUrl) {
-        try {
-            const qrImg = new Image();
-            qrImg.crossOrigin = "anonymous";
-            qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(qrUrl)}`;
-            await new Promise((resolve) => {
-                qrImg.onload = resolve;
-                qrImg.onerror = resolve;
-            });
-            if (qrImg.complete) {
-                doc.addImage(qrImg, 'PNG', 15, finalY + 2, 30, 30);
-                doc.setFontSize(7);
-                doc.setFont("helvetica", "italic");
-                doc.text("Comprobante Autorizado por la DGII", 15, finalY + 36);
-
-                // Print Security Code and Signature Date next to the QR Code at the bottom of the page
-                doc.setFont("helvetica", "normal");
-                doc.setFontSize(8);
-                doc.setTextColor(50, 50, 50);
-                
-                let textY = finalY + 8;
-                if (securityCode) {
-                    doc.text(`Cód. Seguridad: ${securityCode}`, 50, textY);
-                    textY += 5;
-                }
-                if (signatureDate) {
-                    doc.text(`Fecha Firma Digital: ${new Date(signatureDate).toLocaleString('es-DO')}`, 50, textY);
-                }
-            }
-        } catch (qrErr) {
-            console.warn("Could not add QR to PDF:", qrErr);
-        }
-    }
-
-    return doc;
+export const generateProfessionalPDF = async (
+    companyInfo: CompanyInfo,
+    saleData: SaleData,
+    invoiceNumber: string,
+    options?: GenerateProfessionalPDFOptions
+) => {
+    const { generateCleanInvoicePDF } = await import('./generateCleanInvoicePDF');
+    const { htmlContent, paperSize } = await buildCleanInvoiceHtmlFromSale(
+        companyInfo,
+        saleData,
+        invoiceNumber,
+        options
+    );
+    return generateCleanInvoicePDF(htmlContent, paperSize);
 };
 
 export const generatePreCheckPDF = async (companyInfo: CompanyInfo, order: any, paperSize: string = '80mm') => {
@@ -302,8 +242,7 @@ export const generatePreCheckPDF = async (companyInfo: CompanyInfo, order: any, 
 
     let y = 5;
 
-    // Use provided logo or fallback to the one we just created for them if it's Mamajuana
-    const logoUrl = companyInfo.logo || (companyInfo.name?.toLowerCase().includes('mamajuana') ? '/mamajuana-logo.png' : null);
+    const logoUrl = companyInfo.logo || null;
 
     if (logoUrl) {
         try {

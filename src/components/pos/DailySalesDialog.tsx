@@ -50,32 +50,23 @@ const DailySalesDialog: React.FC<DailySalesDialogProps> = ({ isOpen, onClose }) 
         setPreviewDialogOpen(true);
     };
 
-    const handleDirectPrint = async (sale: any) => {
+    const hydrateSaleForAction = async (sale: any) => {
         let itemsToUse = (sale.items && sale.items.length > 0) ? sale.items : sale.sale_items;
-        let target = { ...sale };
+        const target = { ...sale };
         if (!itemsToUse || itemsToUse.length === 0) {
             try {
-                const { data } = await supabase
-                    .from('sales')
-                    .select(`
-                        *,
-                        customer:customers(name, rnc, phone, email),
-                        profile:profiles(full_name),
-                        sale_items:sale_items(
-                            id, product_id, quantity, unit_price, subtotal, total, tax_amount, product:products(name)
-                        )
-                    `)
-                    .eq('id', sale.id)
-                    .maybeSingle();
-                if (data && data.sale_items && data.sale_items.length > 0) {
-                    itemsToUse = data.sale_items;
-                    target = { ...target, ...data };
+                const { data: fetchedItems } = await supabase
+                    .from('sale_items')
+                    .select('id, product_id, quantity, unit_price, subtotal, total, tax_amount, product:products(name)')
+                    .eq('sale_id', sale.id);
+                if (fetchedItems && fetchedItems.length > 0) {
+                    itemsToUse = fetchedItems;
                 }
             } catch (err) {
-                console.error("Error fetching items for direct print:", err);
+                console.error("Error fetching items for sale action:", err);
             }
         }
-        setSelectedActionSale({
+        return {
             ...target,
             id: sale.id,
             items: itemsToUse?.map((item: any) => ({
@@ -85,7 +76,12 @@ const DailySalesDialog: React.FC<DailySalesDialogProps> = ({ isOpen, onClose }) 
                 total: Number(item.total ?? ((Number(item.quantity) || 1) * (Number(item.unit_price ?? item.price) || 0))),
                 tax_amount: item.tax_amount,
             })) || [],
-        });
+        };
+    };
+
+    const handleDirectPrint = async (sale: any) => {
+        const hydratedSale = await hydrateSaleForAction(sale);
+        setSelectedActionSale(hydratedSale);
     };
     const { data: activeSessionCached } = useActiveSession();
     const { data: openSessionsData } = useOpenSessions();
@@ -254,13 +250,17 @@ const DailySalesDialog: React.FC<DailySalesDialogProps> = ({ isOpen, onClose }) 
         const email = prompt("Correo del cliente:", sale.customer?.email || "");
         if (email) {
             setSendingEmailId(sale.id);
-            await handleSendEmail(dbCompanyInfo as CompanyInfo, sale as SaleData, sale.invoice_number, email, () => setSendingEmailId(null));
+            const hydratedSale = await hydrateSaleForAction(sale);
+            const invNum = (hydratedSale as any).encf || hydratedSale.invoice_number;
+            await handleSendEmail(dbCompanyInfo as CompanyInfo, hydratedSale as SaleData, invNum, email, () => setSendingEmailId(null));
             setSendingEmailId(null);
         }
     };
 
     const handleDownload = async (sale: any) => {
-        await handleDownloadPDF(dbCompanyInfo as CompanyInfo, sale as SaleData, sale.invoice_number);
+        const hydratedSale = await hydrateSaleForAction(sale);
+        const invNum = (hydratedSale as any).encf || hydratedSale.invoice_number;
+        await handleDownloadPDF(dbCompanyInfo as CompanyInfo, hydratedSale as SaleData, invNum);
     };
 
     return (

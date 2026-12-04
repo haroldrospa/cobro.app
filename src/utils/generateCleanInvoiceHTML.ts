@@ -302,9 +302,6 @@ export const generateCleanInvoiceHTML = (
       margin-top: 6px;
       margin-bottom: 8px;
     }
-    .items-table thead tr {
-      background: #18181b !important;
-    }
     .items-table th {
       background: #18181b !important;
       color: #ffffff !important;
@@ -316,6 +313,9 @@ export const generateCleanInvoiceHTML = (
       text-transform: uppercase;
       letter-spacing: 0.05em;
       border: none !important;
+    }
+    .items-table th:not(:last-child) {
+      box-shadow: 1px 0 0 #18181b;
     }
     .items-table th:first-child {
       border-top-left-radius: 6px;
@@ -455,7 +455,7 @@ export const generateCleanInvoiceHTML = (
       <!-- Tabla de Artículos / Servicios Estilo Minimalista y Moderno -->
       <table class="items-table" style="width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 4px; margin-bottom: 10px;">
         <thead>
-          <tr style="background: #18181b;">
+          <tr>
             <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; line-height: 1.2; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.06em; border-top-left-radius: 8px; border-bottom-left-radius: 8px; text-align: left; width: ${hasTax ? '48%' : '58%'}; border: none;">
               Servicio / Descripción
             </th>
