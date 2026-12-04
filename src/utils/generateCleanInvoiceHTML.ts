@@ -228,9 +228,7 @@ export const generateCleanInvoiceHTML = (
       ? 'Comprobante Fiscal'
       : 'Consumidor Final');
 
-  const companyInitials = companyData.name
-    ? companyData.name.split(' ').map(w => w[0]).join('').substring(0, 8).toUpperCase()
-    : 'POS';
+  const hasLogo = Boolean(companyData.logo && companyData.logo.trim());
 
   const tipItem = (invoiceData.items || []).find(
     item => (item as any).id?.includes('legal-tip') || item.name?.toLowerCase().includes('10% de ley')
@@ -304,12 +302,17 @@ export const generateCleanInvoiceHTML = (
       margin-top: 6px;
       margin-bottom: 8px;
     }
+    .items-table thead tr {
+      background: #18181b !important;
+    }
     .items-table th {
       background: #18181b !important;
       color: #ffffff !important;
       padding: 10px 14px;
       font-size: 10.5px;
       font-weight: 800;
+      line-height: 1.2;
+      vertical-align: middle;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       border: none !important;
@@ -374,13 +377,9 @@ export const generateCleanInvoiceHTML = (
       <!-- Encabezado Superior: Logo Grande / Empresa (Izq) y Título (Der) -->
       <div style="position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; gap: 20px;">
         <div style="max-width: 58%;">
-          ${companyData.logo ? `
-            <img src="${companyData.logo}" alt="Logo" style="max-height: ${logoHeight}px; max-width: 290px; width: auto; object-fit: contain; margin-bottom: 6px; display: block;" />
-          ` : `
-            <div style="display: inline-flex; align-items: center; justify-content: center; background: #18181b; color: #ffffff; padding: 10px 20px; border-radius: 8px; font-weight: 900; font-size: 18px; letter-spacing: 0.05em; margin-bottom: 8px;">
-              ${companyInitials}
-            </div>
-          `}
+          ${hasLogo ? `
+            <img src="${companyData.logo}" alt="Logo" style="max-height: ${logoHeight}px; max-width: 290px; width: auto; object-fit: contain; margin-bottom: 8px; display: block;" />
+          ` : ''}
           <div style="font-size: 16px; font-weight: 800; color: #18181b; letter-spacing: -0.02em; line-height: 1.2;">
             ${companyData.name}
           </div>
@@ -393,11 +392,11 @@ export const generateCleanInvoiceHTML = (
         </div>
 
         <div style="text-align: right; margin-top: 2px; display: flex; flex-direction: column; align-items: flex-end; max-width: 52%;">
-          <h1 style="font-size: 24px; font-weight: 900; color: #18181b; letter-spacing: -0.02em; margin: 0 0 6px 0; line-height: 1.15; text-transform: uppercase;">
+          <h1 style="font-size: 24px; font-weight: 900; color: #18181b; letter-spacing: -0.02em; margin: 0 0 6px 0; line-height: 1.15; text-transform: uppercase; border: none; padding: 0; text-align: right;">
             ${isQuotation ? 'Presupuesto' : (isInternalInvoice ? 'Factura Interna' : (invoiceData.isElectronic ? 'Factura Electrónica' : 'Factura Fiscal'))}
           </h1>
           <div>
-            <span style="display: inline-block; background: #18181b; color: #ffffff; font-size: 9.5px; font-weight: 800; padding: 4px 10px; border-radius: 6px; letter-spacing: 0.06em; text-transform: uppercase;">
+            <span style="display: inline-block; background: #18181b; color: #ffffff; font-size: 9.5px; font-weight: 800; line-height: 1.2; padding: 5px 11px; border-radius: 6px; letter-spacing: 0.06em; text-transform: uppercase;">
               ${isQuotation ? 'COTIZACIÓN' : (isInternalInvoice ? 'CONTROL INTERNO' : customerTypeLabel)}
             </span>
           </div>
@@ -439,11 +438,11 @@ export const generateCleanInvoiceHTML = (
             <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
               <span style="color: #71717a;">Estado:</span>
               ${isPendingPayment ? `
-                <span style="display: inline-block; background: #fef3c7; color: #b45309; border: 1px solid #f59e0b; font-size: 9.5px; font-weight: 800; padding: 1.5px 8px; border-radius: 4px; letter-spacing: 0.04em; text-transform: uppercase;">
+                <span style="display: inline-block; background: #fef3c7; color: #b45309; border: 1px solid #f59e0b; font-size: 9.5px; font-weight: 800; line-height: 1.2; padding: 3px 9px; border-radius: 5px; letter-spacing: 0.04em; text-transform: uppercase;">
                   Pendiente de Pago
                 </span>
               ` : `
-                <span style="display: inline-block; background: #dcfce7; color: #15803d; border: 1px solid #22c55e; font-size: 9.5px; font-weight: 800; padding: 1.5px 8px; border-radius: 4px; letter-spacing: 0.04em; text-transform: uppercase;">
+                <span style="display: inline-block; background: #dcfce7; color: #15803d; border: 1px solid #22c55e; font-size: 9.5px; font-weight: 800; line-height: 1.2; padding: 3px 9px; border-radius: 5px; letter-spacing: 0.04em; text-transform: uppercase;">
                   Pagado
                 </span>
               `}
@@ -456,22 +455,22 @@ export const generateCleanInvoiceHTML = (
       <!-- Tabla de Artículos / Servicios Estilo Minimalista y Moderno -->
       <table class="items-table" style="width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 4px; margin-bottom: 10px;">
         <thead>
-          <tr>
-            <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; border-top-left-radius: 8px; border-bottom-left-radius: 8px; text-align: left; width: ${hasTax ? '48%' : '58%'}; border: none;">
+          <tr style="background: #18181b;">
+            <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; line-height: 1.2; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.06em; border-top-left-radius: 8px; border-bottom-left-radius: 8px; text-align: left; width: ${hasTax ? '48%' : '58%'}; border: none;">
               Servicio / Descripción
             </th>
-            <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; text-align: center; width: 10%; border: none;">
+            <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; line-height: 1.2; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.06em; text-align: center; width: 10%; border: none;">
               Cant.
             </th>
-            <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; text-align: right; width: 16%; border: none;">
+            <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; line-height: 1.2; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.06em; text-align: right; width: 16%; border: none;">
               Precio
             </th>
             ${hasTax ? `
-              <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; text-align: right; width: 12%; border: none;">
+              <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; line-height: 1.2; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.06em; text-align: right; width: 12%; border: none;">
                 ITBIS
               </th>
             ` : ''}
-            <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; border-top-right-radius: 8px; border-bottom-right-radius: 8px; text-align: right; width: 16%; border: none;">
+            <th style="background: #18181b !important; color: #ffffff !important; padding: 10px 14px; font-size: 10.5px; font-weight: 800; line-height: 1.2; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.06em; border-top-right-radius: 8px; border-bottom-right-radius: 8px; text-align: right; width: 16%; border: none;">
               Total (${invoiceData.currency})
             </th>
           </tr>
@@ -486,7 +485,7 @@ export const generateCleanInvoiceHTML = (
                   ${item.comment ? `<div style="font-size: 10.5px; color: #71717a; margin-top: 2px; line-height: 1.35;">${item.comment}</div>` : ''}
                 </td>
                 <td style="padding: 11px 14px; border-bottom: 1px solid #f0f0f2; text-align: center; font-weight: 700; color: #18181b; vertical-align: middle;">
-                  <span style="display: inline-block; background: #f4f4f5; padding: 2px 7px; border-radius: 4px; font-size: 11px;">${item.quantity}</span>
+                  <span style="display: inline-block; background: #f4f4f5; padding: 3px 8px; min-width: 24px; border-radius: 5px; font-size: 11px; line-height: 1.2; text-align: center;">${item.quantity}</span>
                 </td>
                 <td class="tabular-numbers" style="padding: 11px 14px; border-bottom: 1px solid #f0f0f2; text-align: right; color: #3f3f46; font-size: 12px; vertical-align: middle;">
                   ${fmt(item.price)}
@@ -518,16 +517,16 @@ export const generateCleanInvoiceHTML = (
           <!-- Cuentas Bancarias para Transferencias (Diseño Moderno y Minimalista) -->
           ${shouldShowBankAccounts ? `
             <div style="background: #fbfbfc; border: 1px solid #ebecee; border-radius: 8px; overflow: hidden; width: 100%; box-sizing: border-box;">
-              <div style="background: #18181b; color: #ffffff; padding: 7px 13px; display: flex; justify-content: space-between; align-items: center;">
-                <span style="font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;">
+              <div style="background: #18181b; color: #ffffff; padding: 8px 13px; display: flex; justify-content: space-between; align-items: center; line-height: 1.2;">
+                <span style="font-size: 9.5px; font-weight: 800; line-height: 1.2; letter-spacing: 0.06em; text-transform: uppercase;">
                   Cuentas para Transferencia
                 </span>
                 ${!isQuotation ? `
-                  <span style="background: ${isPendingPayment ? '#f59e0b' : '#10b981'}; color: #ffffff; padding: 2.5px 8px; border-radius: 4px; font-size: 8.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;">
+                  <span style="background: ${isPendingPayment ? '#f59e0b' : '#10b981'}; color: #ffffff; padding: 3px 8px; border-radius: 4px; font-size: 8.5px; font-weight: 800; line-height: 1.2; text-transform: uppercase; letter-spacing: 0.04em;">
                     ${isPendingPayment ? 'Pendiente de Pago' : 'Pagado'}
                   </span>
                 ` : `
-                  <span style="font-size: 8.5px; color: #a1a1aa; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">
+                  <span style="font-size: 8.5px; color: #a1a1aa; font-weight: 700; line-height: 1.2; text-transform: uppercase; letter-spacing: 0.04em;">
                     Notificar pago
                   </span>
                 `}
@@ -545,12 +544,12 @@ export const generateCleanInvoiceHTML = (
                         ${acc.bank_name}${acc.alias ? ` (${acc.alias})` : ''}
                       </strong>
                       ${acc.account_type ? `
-                        <span style="font-size: 9px; font-weight: 700; color: #18181b; background: #f4f4f5; border: 1px solid #ebecee; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.03em;">
+                        <span style="font-size: 9px; font-weight: 700; line-height: 1.2; color: #18181b; background: #f4f4f5; border: 1px solid #ebecee; padding: 3px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.03em;">
                           ${acc.account_type}
                         </span>
                       ` : ''}
                     </div>
-                    <div style="display: flex; justify-content: space-between; align-items: baseline;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
                       <div>
                         <span style="color: #71717a; font-size: 9.5px; font-weight: 700; text-transform: uppercase; margin-right: 4px;">No:</span>
                         <span class="tabular-numbers" style="font-family: 'JetBrains Mono', monospace; font-weight: 800; color: #18181b; font-size: 13px; letter-spacing: 0.03em;">
@@ -598,15 +597,15 @@ export const generateCleanInvoiceHTML = (
               </div>
             ` : ''}
             
-            <div style="background: #18181b; color: #ffffff; border-radius: 8px; padding: 11px 16px; display: flex; justify-content: space-between; align-items: baseline; box-shadow: 0 2px 4px rgba(0,0,0,0.06);">
-              <span style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #a1a1aa;">TOTAL:</span>
-              <span class="tabular-numbers" style="font-size: 21px; font-weight: 900; color: #ffffff; letter-spacing: -0.02em;">
+            <div style="background: #18181b; color: #ffffff; border-radius: 8px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; line-height: 1.15; box-shadow: 0 2px 4px rgba(0,0,0,0.06);">
+              <span style="font-size: 12px; font-weight: 800; line-height: 1.2; text-transform: uppercase; letter-spacing: 0.06em; color: #a1a1aa; white-space: nowrap;">TOTAL:</span>
+              <span class="tabular-numbers" style="font-size: 20px; font-weight: 900; line-height: 1.15; color: #ffffff; letter-spacing: -0.02em; white-space: nowrap;">
                 ${invoiceData.currency} ${fmt(invoiceData.total)}
               </span>
             </div>
             ${!isQuotation ? `
               <div style="margin-top: 6px; text-align: right;">
-                <span style="display: inline-block; background: ${isPendingPayment ? '#fef3c7' : '#dcfce7'}; color: ${isPendingPayment ? '#b45309' : '#15803d'}; border: 1px solid ${isPendingPayment ? '#fde68a' : '#bbf7d0'}; font-size: 9.5px; font-weight: 800; padding: 2.5px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.04em;">
+                <span style="display: inline-block; background: ${isPendingPayment ? '#fef3c7' : '#dcfce7'}; color: ${isPendingPayment ? '#b45309' : '#15803d'}; border: 1px solid ${isPendingPayment ? '#fde68a' : '#bbf7d0'}; font-size: 9.5px; font-weight: 800; line-height: 1.2; padding: 4px 10px; border-radius: 5px; text-transform: uppercase; letter-spacing: 0.04em;">
                   ${isPendingPayment ? '● Pendiente de Pago' : '✓ Pagado'}
                 </span>
               </div>
@@ -644,7 +643,7 @@ export const generateCleanInvoiceHTML = (
     </div>
 
     <!-- Pie de página oscuro moderno al ras de la base de la factura -->
-    <div style="background: #18181b; color: #f4f4f5; width: 100%; margin: 0; padding: 13px 20px; display: flex; justify-content: center; align-items: center; gap: 16px; font-size: 10.5px; font-weight: 500; letter-spacing: 0.02em; flex-shrink: 0; box-sizing: border-box;">
+    <div style="background: #18181b; color: #f4f4f5; width: 100%; margin: 0; padding: 12px 20px; display: flex; justify-content: center; align-items: center; gap: 16px; font-size: 10.5px; font-weight: 500; line-height: 1.2; letter-spacing: 0.02em; flex-shrink: 0; box-sizing: border-box;">
       ${companyData.email ? `<span>${companyData.email}</span>` : ''}
       ${companyData.email && companyData.phone ? `<span style="color: #71717a;">|</span>` : ''}
       ${companyData.phone ? `<span>${companyData.phone}</span>` : ''}
@@ -735,18 +734,14 @@ export const generateCleanInvoiceHTML = (
 <body>
   <div class="invoice-container">
     
-    <!-- Top Monogram / Logo Section -->
-    <div style="text-align: center; margin-bottom: 6px;">
-      ${companyData.logo ? `
+    <!-- Top Logo Section (solo se muestra si la empresa tiene logo) -->
+    ${hasLogo ? `
+      <div style="text-align: center; margin-bottom: 6px;">
         <div style="display: flex; justify-content: center; align-items: center; margin-bottom: 4px;">
           <img src="${companyData.logo}" alt="Logo" style="max-height: ${Math.min(logoHeight, is58mm ? 65 : 85)}px; max-width: 85%; object-fit: contain; margin: 0 auto; display: block;" />
         </div>
-      ` : `
-        <div style="display: inline-block; background-color: #ffffff; color: #000000; border: 2px solid #000000; padding: 2px 8px; border-radius: 4px; font-weight: 900; font-size: ${is58mm ? '13px' : '12px'}; text-transform: uppercase;">
-          ${companyInitials}
-        </div>
-      `}
-    </div>
+      </div>
+    ` : ''}
     
     <!-- Company Header -->
     <div style="text-align: center; margin-bottom: 6px;">

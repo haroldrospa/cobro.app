@@ -315,7 +315,7 @@ export const injectPrintStyles = (): void => {
         box-sizing: border-box !important;
       }
       
-      body.print-a4 h1 {
+      body.print-a4 .printable-content:not(:has(.invoice-sheet)) h1 {
         font-size: 20pt;
         margin: 5mm 0;
         text-align: center;
@@ -323,36 +323,36 @@ export const injectPrintStyles = (): void => {
         padding-bottom: 3mm;
       }
       
-      body.print-a4 h2 {
+      body.print-a4 .printable-content:not(:has(.invoice-sheet)) h2 {
         font-size: 16pt;
         margin: 4mm 0;
         border-bottom: 1px solid #666;
         padding-bottom: 2mm;
       }
       
-      body.print-a4 h3 {
+      body.print-a4 .printable-content:not(:has(.invoice-sheet)) h3 {
         font-size: 13pt;
         margin: 3mm 0;
       }
       
-      body.print-a4 p {
+      body.print-a4 .printable-content:not(:has(.invoice-sheet)) p {
         margin: 2mm 0;
       }
       
-      body.print-a4 table {
+      body.print-a4 .printable-content:not(:has(.invoice-sheet)) table {
         width: 100%;
         border-collapse: collapse;
         margin: 3mm 0;
       }
       
-      body.print-a4 th {
+      body.print-a4 .printable-content:not(:has(.invoice-sheet)) th {
         background-color: #f0f0f0;
         font-weight: bold;
         padding: 3mm;
         border: 1px solid #999;
       }
       
-      body.print-a4 td {
+      body.print-a4 .printable-content:not(:has(.invoice-sheet)) td {
         padding: 3mm;
         border: 1px solid #ccc;
       }

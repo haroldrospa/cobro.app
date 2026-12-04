@@ -32,6 +32,19 @@ export const generateCleanInvoicePDF = async (
   iframe.style.opacity = '0';
   iframe.style.pointerEvents = 'none';
 
+  // Fix crítico para html2canvas + Tailwind preflight:
+  // html2canvas mide la línea base de las fuentes insertando un <div style="visibility:hidden"><span>...</span><img width="1" height="1"></div>
+  // directamente en el document.body principal. Tailwind fija `img { display: block }`, lo que
+  // provoca que esa imagen baje de línea y desplace TODO el texto hacia abajo dentro de badges,
+  // cabeceras de tabla, totales y pie de página.
+  const html2canvasFontFix = document.createElement('style');
+  html2canvasFontFix.setAttribute('data-html2canvas-font-fix', 'true');
+  html2canvasFontFix.textContent = `
+    body > div:not([id]):not([class]) > img[width="1"][height="1"] {
+      display: inline !important;
+    }
+  `;
+  document.head.appendChild(html2canvasFontFix);
   document.body.appendChild(iframe);
 
   try {
@@ -55,6 +68,7 @@ export const generateCleanInvoicePDF = async (
           setTimeout(resolve, 2500); // Timeout de seguridad
         });
       }),
+      iframeDoc.fonts ? iframeDoc.fonts.ready.catch(() => {}) : Promise.resolve(),
       new Promise(resolve => setTimeout(resolve, 350))
     ]);
 
@@ -123,6 +137,9 @@ export const generateCleanInvoicePDF = async (
   } finally {
     if (iframe.parentNode) {
       iframe.parentNode.removeChild(iframe);
+    }
+    if (html2canvasFontFix.parentNode) {
+      html2canvasFontFix.parentNode.removeChild(html2canvasFontFix);
     }
   }
 };

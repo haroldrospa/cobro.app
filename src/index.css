@@ -844,3 +844,8 @@ body.keyboard-open div[role="dialog"] {
 .animate-toast-progress {
   animation: toast-progress-shrink 4000ms linear forwards;
 }
+
+/* Fix para html2canvas + Tailwind preflight (img { display: block } rompe el cálculo de baseline) */
+body > div:not([id]):not([class]) > img[width="1"][height="1"] {
+  display: inline !important;
+}
