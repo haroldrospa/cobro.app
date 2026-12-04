@@ -76,7 +76,8 @@ import {
   Loader2,
   Smartphone,
   RotateCcw,
-  AlertCircle
+  AlertCircle,
+  Percent
 } from 'lucide-react';
 import { injectPrintStyles } from '@/utils/printHandler';
 import BillingMethodSection from '@/components/settings/BillingMethodSection';
