@@ -16,7 +16,7 @@ import {
   Maximize, Minimize, Menu, Home, Package, Users, FileText, BarChart,
   Settings as SettingsIcon, Store, LogOut, Save, ClipboardList, Receipt,
   RefreshCcw, HandCoins, Lock, Unlock, AlertCircle, Crown, DollarSign, ChefHat, Bike,
-  Menu as MenuIcon, User, Info, HelpCircle, Search, Briefcase, Utensils, X, Clock, CheckCircle2, Smartphone, Tv
+  Menu as MenuIcon, User, Info, HelpCircle, Search, Briefcase, Utensils, X, Clock, CheckCircle2, Smartphone, Tv, ChevronRight
 } from 'lucide-react';
 import CustomerDisplayDialog from './pos/CustomerDisplayDialog';
 import {
@@ -79,7 +79,7 @@ import { useSavedCart, useAutoSaveCart } from '@/hooks/useSavedCart';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useWebOrderNotifications } from '@/hooks/useWebOrderNotifications';
 import { useChatNotifications } from '@/hooks/useChatNotifications';
-import { Drawer, DrawerContent, DrawerTrigger, DrawerTitle, DrawerClose } from '@/components/ui/drawer';
+import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetClose } from '@/components/ui/sheet';
 import MobilePOSLayout from './pos/MobilePOSLayout';
 import MobileProductSearch from './pos/MobileProductSearch';
 import MobileCartView from './pos/MobileCartView';
@@ -4458,30 +4458,72 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
   onCustomerDisplay,
 }) {
   if (isMobile) {
+    const posActionItems = isWaiter
+      ? [
+          ...(onShowTables ? [{ icon: Utensils, label: 'Mesas / Salón', action: onShowTables, accent: true }] : [])
+        ]
+      : [
+          { icon: Receipt, label: 'Ventas del Día', action: onDailySales, accent: true },
+          { icon: RefreshCcw, label: 'Devoluciones', action: onRefund },
+          { icon: HandCoins, label: 'Movimientos de Caja', action: onCashMovements },
+          { icon: DollarSign, label: 'Cobros de Deudas', action: onDebtSelect },
+          activeSession
+            ? { icon: Lock, label: 'Cierre de Caja', action: onCloseDay }
+            : { icon: Unlock, label: 'Abrir Caja', action: onOpenRegister },
+          ...(onCustomerDisplay ? [{ icon: Tv, label: 'Visor de Clientes', action: onCustomerDisplay, accent: true }] : []),
+        ];
+
     return (
-      <Drawer>
-        <DrawerTrigger asChild>
+      <Sheet>
+        <SheetTrigger asChild>
           <Button variant="ghost" size="icon" className="h-10 w-10 text-zinc-400 hover:text-white hover:bg-white/5 rounded-xl transition-all">
             <MenuIcon className="h-6 w-6" />
           </Button>
-        </DrawerTrigger>
-        <DrawerContent className="bg-background border-t border-white/[0.06] p-4 pb-6 mobile-landscape:p-2.5 mobile-landscape:px-6 mobile-landscape:pl-[max(1.75rem,env(safe-area-inset-left))] mobile-landscape:pr-[max(1.75rem,env(safe-area-inset-right))] mobile-landscape:pb-[max(0.75rem,env(safe-area-inset-bottom))] rounded-t-3xl">
-          <DrawerTitle className="sr-only">Menú</DrawerTitle>
-          <div className="flex flex-col gap-4 mobile-landscape:gap-2.5 overflow-y-auto max-h-[65vh] mobile-landscape:max-h-[88dvh] px-0.5 py-0.5 pt-3 mobile-landscape:pt-1 no-scrollbar">
+        </SheetTrigger>
+        <SheetContent
+          side="left"
+          hideCloseButton
+          className="w-[82vw] max-w-[300px] p-0 flex flex-col gap-0 overflow-hidden bg-background border-r border-border/60 dark:border-white/[0.08] shadow-2xl"
+        >
+          {/* Cabecera fija con safe-area */}
+          <div className="shrink-0 flex items-center justify-between gap-2 pt-[max(1rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-3 pb-3 mobile-landscape:pt-[max(0.625rem,env(safe-area-inset-top))] mobile-landscape:pb-2 border-b border-border/50 dark:border-white/[0.06]">
+            <div className="flex flex-col min-w-0">
+              <SheetTitle className="text-base font-bold leading-tight text-foreground truncate">
+                Menú
+              </SheetTitle>
+              {userName && (
+                <span className="text-[11px] text-muted-foreground truncate mt-0.5">
+                  {userName}
+                </span>
+              )}
+            </div>
+            <SheetClose asChild>
+              <button
+                type="button"
+                aria-label="Cerrar menú"
+                className="h-8 w-8 rounded-full bg-muted/60 hover:bg-muted dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-muted-foreground hover:text-foreground flex items-center justify-center transition-all active:scale-95 shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </SheetClose>
+          </div>
+
+          {/* Cuerpo desplazable vertical a lo largo de la pantalla */}
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-3 pl-[max(0.75rem,env(safe-area-inset-left))] pr-3 flex flex-col gap-4 mobile-landscape:py-2 mobile-landscape:gap-2.5">
             {/* Modo del POS & Vista de Catálogo */}
-            <div className="flex flex-col mobile-landscape:flex-row mobile-landscape:items-center mobile-landscape:justify-between gap-3 mobile-landscape:gap-4">
-              <div className="flex items-center justify-between mobile-landscape:justify-start gap-3">
-                <span className="text-[11px] font-medium text-zinc-500 shrink-0">Modo del POS</span>
-                <div className="grid grid-cols-2 bg-white/[0.04] p-1 rounded-xl gap-1 w-[168px] mobile-landscape:w-[150px]">
+            <div className="flex flex-col gap-2.5 p-2.5 rounded-2xl bg-muted/40 dark:bg-white/[0.03] border border-border/50 dark:border-white/[0.06]">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-medium text-muted-foreground px-0.5">Modo del POS</span>
+                <div className="grid grid-cols-2 bg-background/80 dark:bg-white/[0.04] p-1 rounded-xl gap-1">
                   <Button
                     size="sm"
                     variant="ghost"
                     onClick={() => onLayoutModeChange?.('classic')}
                     className={cn(
-                      "h-7 mobile-landscape:h-6 text-[11px] mobile-landscape:text-[10px] font-medium rounded-lg transition-colors",
+                      "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-lg transition-colors",
                       layoutMode === 'classic'
                         ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
-                        : "text-zinc-500 hover:text-zinc-300 hover:bg-transparent"
+                        : "text-muted-foreground hover:text-foreground hover:bg-transparent"
                     )}
                   >
                     Búsqueda
@@ -4491,10 +4533,10 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
                     variant="ghost"
                     onClick={() => onLayoutModeChange?.('catalog')}
                     className={cn(
-                      "h-7 mobile-landscape:h-6 text-[11px] mobile-landscape:text-[10px] font-medium rounded-lg transition-colors",
+                      "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-lg transition-colors",
                       layoutMode === 'catalog'
                         ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
-                        : "text-zinc-500 hover:text-zinc-300 hover:bg-transparent"
+                        : "text-muted-foreground hover:text-foreground hover:bg-transparent"
                     )}
                   >
                     Catálogo
@@ -4503,18 +4545,18 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
               </div>
 
               {layoutMode === 'catalog' && (
-                <div className="flex items-center justify-between mobile-landscape:justify-start gap-3 -mt-2 mobile-landscape:mt-0">
-                  <span className="text-[11px] font-medium text-zinc-500 shrink-0">Vista de Catálogo</span>
-                  <div className="grid grid-cols-2 bg-white/[0.04] p-1 rounded-xl gap-1 w-[168px] mobile-landscape:w-[150px]">
+                <div className="flex flex-col gap-1.5 pt-2 border-t border-border/40 dark:border-white/[0.06]">
+                  <span className="text-[11px] font-medium text-muted-foreground px-0.5">Vista de Catálogo</span>
+                  <div className="grid grid-cols-2 bg-background/80 dark:bg-white/[0.04] p-1 rounded-xl gap-1">
                     <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => onViewModeChange?.('list')}
                       className={cn(
-                        "h-7 mobile-landscape:h-6 text-[11px] mobile-landscape:text-[10px] font-medium rounded-lg transition-colors",
+                        "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-lg transition-colors",
                         viewMode === 'list'
                           ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
-                          : "text-zinc-500 hover:text-zinc-300 hover:bg-transparent"
+                          : "text-muted-foreground hover:text-foreground hover:bg-transparent"
                       )}
                     >
                       Lista
@@ -4524,10 +4566,10 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
                       variant="ghost"
                       onClick={() => onViewModeChange?.('grid')}
                       className={cn(
-                        "h-7 mobile-landscape:h-6 text-[11px] mobile-landscape:text-[10px] font-medium rounded-lg transition-colors",
+                        "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-lg transition-colors",
                         viewMode === 'grid'
                           ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
-                          : "text-zinc-500 hover:text-zinc-300 hover:bg-transparent"
+                          : "text-muted-foreground hover:text-foreground hover:bg-transparent"
                       )}
                     >
                       Cuadros
@@ -4537,55 +4579,92 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
               )}
             </div>
 
-            {/* Cuadrícula de opciones: 3 cols en portrait, 6 cols en mobile landscape */}
-            <div className="grid grid-cols-3 mobile-landscape:grid-cols-6 gap-2.5 mobile-landscape:gap-1.5">
-              {[
-                ...navigationItems.map(item => ({ icon: item.icon, label: item.name, action: () => onNavigate(item.href) })),
-                ...(isWaiter ? [
-                  ...(onShowTables ? [{ icon: Utensils, label: 'Mesas / Salón', action: onShowTables, accent: true }] : [])
-                ] : [
-                  { icon: Receipt, label: 'Ventas del Día', action: onDailySales, accent: true },
-                  { icon: RefreshCcw, label: 'Devoluciones', action: onRefund },
-                  { icon: HandCoins, label: 'Movimientos', action: onCashMovements },
-                  { icon: DollarSign, label: 'Cobros Deudas', action: onDebtSelect },
-                  activeSession
-                    ? { icon: Lock, label: 'Cierre de Caja', action: onCloseDay }
-                    : { icon: Unlock, label: 'Abrir Caja', action: onOpenRegister },
-                  ...(onCustomerDisplay ? [{ icon: Tv, label: 'Visor Clientes', action: onCustomerDisplay, accent: true }] : []),
-                ]),
-              ].map((item, idx) => (
-                <DrawerClose asChild key={idx}>
-                  <Button
-                    variant="ghost"
-                    onClick={item.action}
-                    className={cn(
-                      "!flex !flex-col items-center justify-center gap-2 mobile-landscape:gap-1 rounded-2xl mobile-landscape:rounded-xl border transition-colors active:scale-[0.96] group h-20 mobile-landscape:h-14 w-full select-none p-1",
-                      item.accent
-                        ? "bg-emerald-500 hover:bg-emerald-400 border-emerald-500"
-                        : "bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.06]"
-                    )}
-                  >
-                    <item.icon className={cn("h-4.5 w-4.5 mobile-landscape:h-4 mobile-landscape:w-4 transition-colors shrink-0", item.accent ? "text-zinc-950" : "text-zinc-400 group-hover:text-emerald-400")} />
-                    <span className={cn("font-medium text-[11px] mobile-landscape:text-[10px] text-center leading-tight transition-colors line-clamp-1 w-full px-0.5", item.accent ? "text-zinc-950" : "text-zinc-300 group-hover:text-white")}>
-                      {item.label}
-                    </span>
-                  </Button>
-                </DrawerClose>
-              ))}
-            </div>
+            {/* Navegación */}
+            {navigationItems.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2 mb-0.5">
+                  Navegación
+                </span>
+                {navigationItems.map(item => {
+                  const Icon = item.icon;
+                  return (
+                    <SheetClose asChild key={item.href}>
+                      <Button
+                        variant="ghost"
+                        onClick={() => onNavigate(item.href)}
+                        className="w-full h-11 mobile-landscape:h-9 px-3 rounded-xl justify-start gap-3 border border-border/40 dark:border-white/[0.05] bg-muted/30 dark:bg-white/[0.02] hover:bg-muted/70 dark:hover:bg-white/[0.06] text-foreground/90 hover:text-foreground transition-colors active:scale-[0.98] group select-none"
+                      >
+                        <Icon className="h-4.5 w-4.5 text-muted-foreground group-hover:text-emerald-500 dark:group-hover:text-emerald-400 transition-colors shrink-0" />
+                        <span className="text-[13px] font-medium truncate flex-1 text-left">
+                          {item.name}
+                        </span>
+                        <ChevronRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-muted-foreground transition-colors shrink-0" />
+                      </Button>
+                    </SheetClose>
+                  );
+                })}
+              </div>
+            )}
 
-            {/* Cerrar sesión — fila ancha aparte, igual que "Salir" en el menú "Más" */}
-            <Button
-              onClick={onLogout}
-              variant="ghost"
-              className="w-full h-12 mobile-landscape:h-8 bg-red-500/10 hover:bg-red-500/15 text-red-400 font-semibold rounded-2xl mobile-landscape:rounded-xl border border-red-500/20 transition-colors text-sm mobile-landscape:text-xs flex items-center justify-center gap-2 active:scale-[0.98]"
-            >
-              <LogOut className="h-4.5 w-4.5 mobile-landscape:h-3.5 mobile-landscape:w-3.5" />
-              Salir
-            </Button>
+            {/* Operaciones de Caja / POS */}
+            {posActionItems.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2 mb-0.5">
+                  {isWaiter ? 'Salón' : 'Caja y Operaciones'}
+                </span>
+                {posActionItems.map((item, idx) => (
+                  <SheetClose asChild key={idx}>
+                    <Button
+                      variant="ghost"
+                      onClick={item.action}
+                      className={cn(
+                        "w-full h-11 mobile-landscape:h-9 px-3 rounded-xl justify-start gap-3 border transition-colors active:scale-[0.98] group select-none",
+                        item.accent
+                          ? "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                          : "bg-muted/30 dark:bg-white/[0.02] hover:bg-muted/70 dark:hover:bg-white/[0.06] border-border/40 dark:border-white/[0.05] text-foreground/90 hover:text-foreground"
+                      )}
+                    >
+                      <item.icon
+                        className={cn(
+                          "h-4.5 w-4.5 transition-colors shrink-0",
+                          item.accent
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-muted-foreground group-hover:text-emerald-500 dark:group-hover:text-emerald-400"
+                        )}
+                      />
+                      <span className={cn("text-[13px] truncate flex-1 text-left", item.accent ? "font-semibold" : "font-medium")}>
+                        {item.label}
+                      </span>
+                      <ChevronRight
+                        className={cn(
+                          "h-4 w-4 transition-colors shrink-0",
+                          item.accent
+                            ? "text-emerald-600/60 dark:text-emerald-400/60"
+                            : "text-muted-foreground/50 group-hover:text-muted-foreground"
+                        )}
+                      />
+                    </Button>
+                  </SheetClose>
+                ))}
+              </div>
+            )}
           </div>
-        </DrawerContent>
-      </Drawer>
+
+          {/* Pie fijo con Cerrar sesión */}
+          <div className="shrink-0 p-3 pl-[max(0.75rem,env(safe-area-inset-left))] pb-[max(1rem,env(safe-area-inset-bottom))] mobile-landscape:py-2 border-t border-border/50 dark:border-white/[0.06]">
+            <SheetClose asChild>
+              <Button
+                onClick={onLogout}
+                variant="ghost"
+                className="w-full h-11 mobile-landscape:h-9 bg-red-500/10 hover:bg-red-500/15 text-red-500 dark:text-red-400 font-semibold rounded-xl border border-red-500/20 transition-colors text-sm flex items-center justify-center gap-2 active:scale-[0.98]"
+              >
+                <LogOut className="h-4.5 w-4.5" />
+                Salir
+              </Button>
+            </SheetClose>
+          </div>
+        </SheetContent>
+      </Sheet>
     );
   }
 

@@ -20,6 +20,7 @@ import {
   Truck,
   Landmark,
   Smartphone,
+  ChevronRight,
 } from 'lucide-react';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { usePlatformAdmin } from '@/hooks/usePlatformAdmin';
@@ -36,7 +37,7 @@ import { triggerHaptic } from '@/lib/haptics';
 /**
  * Barra de navegación inferior para mobile.
  * Solo se muestra en pantallas < md (768px).
- * Muestra POS, Dashboard, Productos, Clientes y "Más" (sheet lateral).
+ * Muestra POS, Dashboard, Productos, Clientes y "Más" (menú lateral izquierdo).
  */
 export const MobileBottomNav: React.FC = () => {
   const location = useLocation();
@@ -47,6 +48,15 @@ export const MobileBottomNav: React.FC = () => {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const navigate = useNavigate();
+
+  React.useEffect(() => {
+    if (!moreOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [moreOpen]);
 
   // No mostrar en rutas de pantalla completa o panel maestro
   const hiddenRoutes = ['/', '/pos', '/kitchen', '/delivery', '/auth', '/admin'];
@@ -84,7 +94,7 @@ export const MobileBottomNav: React.FC = () => {
         { name: 'Proveedores', href: '/suppliers', icon: Truck },
         { name: 'Reportes', href: '/reports', icon: BarChart },
         ...(hasDigitalServices ? [{ name: 'Servicios', href: '/servicios-digitales', icon: Smartphone }] : []),
-      { name: 'Facturas', href: '/invoices', icon: FileText },
+        { name: 'Facturas', href: '/invoices', icon: FileText },
       ];
     }
 
@@ -132,13 +142,10 @@ export const MobileBottomNav: React.FC = () => {
 
   return (
     <>
-      {/* Overlay oscuro cuando el menú "Más" está abierto — se detiene arriba de la
-          barra de pestañas para que esta siga visible y se pueda tocar (ej. "POS")
-          sin tener que cerrar el menú primero. */}
+      {/* Overlay oscuro cuando el menú lateral "Más" está abierto */}
       {moreOpen && (
         <div
-          className="fixed inset-x-0 top-0 z-50 bg-black/60 backdrop-blur-xs md:hidden"
-          style={{ bottom: 'calc(96px + env(safe-area-inset-bottom))' }}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs md:hidden animate-in fade-in duration-200"
           onClick={() => {
             triggerHaptic('light');
             setMoreOpen(false);
@@ -146,40 +153,42 @@ export const MobileBottomNav: React.FC = () => {
         />
       )}
 
-      {/* Sheet "Más" — flota arriba de la barra de pestañas (no la tapa) */}
-      <div
+      {/* Menú lateral izquierdo de arriba a abajo con opciones en lista vertical */}
+      <aside
+        aria-label="Menú de navegación"
+        aria-hidden={!moreOpen}
         className={cn(
-          'fixed left-4 right-4 z-50 md:hidden',
-          'bg-background border border-border/80 rounded-[2rem] shadow-[0_-20px_40px_rgba(0,0,0,0.5)]',
-          'transition-transform duration-300 ease-out origin-bottom',
-          moreOpen ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-4 scale-95 opacity-0 pointer-events-none'
+          'fixed inset-y-0 left-0 z-[60] w-[82vw] max-w-[300px] h-[100dvh] md:hidden',
+          'flex flex-col bg-background border-r border-border/60 dark:border-white/[0.08] shadow-2xl',
+          'transition-transform duration-300 ease-out',
+          moreOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none'
         )}
-        style={{ bottom: 'calc(96px + env(safe-area-inset-bottom))' }}
       >
-        {/* Handle bar */}
-        <div className="flex justify-center pt-3 pb-1">
-          <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30" />
-        </div>
-
-        <div className="flex items-center justify-between px-6 py-3 border-b border-border/40">
-          <span className="font-bold text-base tracking-wide text-foreground">Menú</span>
+        {/* Cabecera fija con safe-area */}
+        <div className="shrink-0 flex items-center justify-between gap-2 pt-[max(1rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-3 pb-3 mobile-landscape:pt-[max(0.625rem,env(safe-area-inset-top))] mobile-landscape:pb-2 border-b border-border/50 dark:border-white/[0.06]">
+          <div className="flex flex-col min-w-0">
+            <span className="font-bold text-base leading-tight text-foreground truncate">Menú</span>
+            {profile?.full_name && (
+              <span className="text-[11px] text-muted-foreground truncate mt-0.5">
+                {profile.full_name}
+              </span>
+            )}
+          </div>
           <button
+            type="button"
+            aria-label="Cerrar menú"
             onClick={() => {
               triggerHaptic('light');
               setMoreOpen(false);
             }}
-            className="p-2 rounded-full bg-muted/60 hover:bg-muted active:scale-95 transition-all"
+            className="h-8 w-8 rounded-full bg-muted/60 hover:bg-muted dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-muted-foreground hover:text-foreground flex items-center justify-center active:scale-95 transition-all shrink-0"
           >
-            <X className="h-5 w-5 text-muted-foreground" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Sin alto fijo por tarjeta — se compactan solas para que quepan
-            hasta 10 opciones sin recortar nada en pantallas chicas. El
-            max-h/overflow es solo un seguro para no salirse arriba en
-            casos extremos (ej. landscape muy bajo), no el modo normal. */}
-        <div className="p-4 max-h-[75dvh] overflow-y-auto no-scrollbar">
-        <div className="grid grid-cols-3 gap-2.5">
+        {/* Lista vertical desplazable */}
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-3 pl-[max(0.75rem,env(safe-area-inset-left))] pr-3 flex flex-col gap-1.5 mobile-landscape:py-2 mobile-landscape:gap-1">
           {moreItems.map(item => {
             const Icon = item.icon;
             const isActive = location.pathname === item.href;
@@ -193,34 +202,48 @@ export const MobileBottomNav: React.FC = () => {
                   navigate(item.href);
                 }}
                 className={cn(
-                  'flex flex-col items-center justify-center gap-1.5 py-3 px-1.5 rounded-[1.25rem] border transition-all duration-200 active:scale-[0.93] group select-none',
+                  'w-full h-11 mobile-landscape:h-9 px-3 rounded-xl border flex items-center gap-3 transition-all duration-200 active:scale-[0.98] group select-none',
                   isActive
-                    ? 'bg-gradient-to-br from-emerald-500 to-teal-600 border-emerald-500 text-white shadow-lg shadow-emerald-500/10'
-                    : 'bg-muted/40 hover:bg-muted/60 border-border/40 text-muted-foreground hover:text-foreground shadow-md shadow-black/5'
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-600 border-emerald-500 text-white shadow-sm shadow-emerald-500/15'
+                    : 'bg-muted/30 dark:bg-white/[0.02] hover:bg-muted/70 dark:hover:bg-white/[0.06] border-border/40 dark:border-white/[0.05] text-foreground/90 hover:text-foreground'
                 )}
               >
-                <Icon className={cn("h-5 w-5 transition-colors duration-200", isActive ? "text-white" : "text-muted-foreground group-hover:text-foreground")} />
-                <span className={cn("text-[10.5px] font-bold text-center leading-tight transition-colors duration-200", isActive ? "text-white" : "text-muted-foreground group-hover:text-foreground")}>
+                <Icon
+                  className={cn(
+                    'h-4.5 w-4.5 shrink-0 transition-colors duration-200',
+                    isActive
+                      ? 'text-white'
+                      : 'text-muted-foreground group-hover:text-emerald-500 dark:group-hover:text-emerald-400'
+                  )}
+                />
+                <span className={cn('text-[13px] truncate flex-1 text-left transition-colors duration-200', isActive ? 'font-semibold text-white' : 'font-medium')}>
                   {item.name}
                 </span>
+                <ChevronRight
+                  className={cn(
+                    'h-4 w-4 shrink-0 transition-colors duration-200',
+                    isActive ? 'text-white/80' : 'text-muted-foreground/50 group-hover:text-muted-foreground'
+                  )}
+                />
               </Link>
             );
           })}
         </div>
 
-          {/* Botón cerrar sesión — separado del grid, ancho completo */}
+        {/* Pie fijo con Cerrar sesión */}
+        <div className="shrink-0 p-3 pl-[max(0.75rem,env(safe-area-inset-left))] pb-[max(1rem,env(safe-area-inset-bottom))] mobile-landscape:py-2 border-t border-border/50 dark:border-white/[0.06]">
           <button
+            type="button"
             onClick={handleLogout}
-            className="flex items-center justify-center gap-2.5 w-full mt-3 py-3 rounded-[1.25rem] border border-rose-500/20 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 transition-all duration-200 active:scale-[0.98] group select-none"
+            className="flex items-center justify-center gap-2 w-full h-11 mobile-landscape:h-9 rounded-xl border border-rose-500/20 bg-rose-500/10 text-rose-500 dark:text-rose-400 hover:bg-rose-500/20 transition-all duration-200 active:scale-[0.98] group select-none"
           >
-            <LogOut className="h-5 w-5 text-rose-400 group-hover:text-rose-300 transition-colors" />
-            <span className="text-sm font-bold text-rose-400 group-hover:text-rose-300 transition-colors">
+            <LogOut className="h-4.5 w-4.5 text-rose-500 dark:text-rose-400 transition-colors" />
+            <span className="text-sm font-semibold">
               Salir
             </span>
           </button>
         </div>
-        <div className="h-3" />
-      </div>
+      </aside>
 
       {/* Barra de tabs inferior */}
       <nav 
