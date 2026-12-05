@@ -9,7 +9,6 @@ import {
   Trash2,
   ShoppingBag,
   CheckCircle2,
-  Sparkles,
   Sun,
   Moon,
   Clock,
@@ -1190,7 +1189,7 @@ const MesaOrder: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <Sparkles className="h-4 w-4" />
+                  <CheckCircle2 className="h-4 w-4" />
                   Enviar a {tableName} • ${cartTotal.toFixed(2)}
                 </>
               )}

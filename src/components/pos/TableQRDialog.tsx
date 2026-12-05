@@ -21,7 +21,6 @@ import {
   Tablet,
   Search,
   Utensils,
-  Sparkles,
   Share2,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -679,8 +678,7 @@ export const TableQRDialog: React.FC<TableQRDialogProps> = ({
                         </div>
 
                         <div className="space-y-0.5">
-                          <p className="text-xs font-black text-emerald-600 uppercase tracking-wide flex items-center justify-center gap-1">
-                            <Sparkles className="h-3 w-3" />
+                          <p className="text-xs font-black text-emerald-600 uppercase tracking-wide">
                             {qrMode === 'tablet'
                               ? 'Escanea en la Tablet para abrir'
                               : 'Escanea para ordenar rápido'}
