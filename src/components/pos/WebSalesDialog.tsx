@@ -16,7 +16,10 @@ import {
   Truck,
   Phone,
   AlertTriangle,
-  MoreHorizontal
+  MoreHorizontal,
+  Utensils,
+  QrCode,
+  Tablet
 } from 'lucide-react';
 import OrderChatPanel from './OrderChatPanel';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -44,6 +47,7 @@ import { useBusinessType } from '@/hooks/useBusinessType';
 import { generatePreCheckPDF } from '@/utils/invoicePdfGenerator';
 import { usePrintSettings } from '@/hooks/usePrintSettings';
 import { useUnreadCounts } from '@/hooks/useUnreadCounts';
+import { extractTableFromNotes, isTableQrOrder, isTableTabletOrder, stripOrderTechnicalTags } from '@/utils/tableUtils';
 
 interface WebSalesDialogProps {
   isOpen: boolean;
@@ -393,11 +397,25 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
     }
   };
 
-  const getSourceBadge = (source?: string, orderNumber?: string) => {
+  const getSourceBadge = (source?: string, orderNumber?: string, notes?: string | null) => {
     if (source === 'pedidosya' || orderNumber?.toUpperCase().startsWith('PY-')) {
       return (
         <span className="inline-flex items-center gap-1 bg-red-500/15 text-red-500 dark:text-red-400 border border-red-500/30 px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap tracking-wide">
           <span>🛵</span> PedidosYa
+        </span>
+      );
+    }
+    if (isTableTabletOrder(notes)) {
+      return (
+        <span className="inline-flex items-center gap-1 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap">
+          <Tablet className="h-3 w-3" /> Tablet Mesa
+        </span>
+      );
+    }
+    if (isTableQrOrder(notes)) {
+      return (
+        <span className="inline-flex items-center gap-1 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap">
+          <QrCode className="h-3 w-3" /> QR Mesa
         </span>
       );
     }
@@ -445,9 +463,9 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
             </span>
           </div>
         ))}
-        {order.notes && (
+        {stripOrderTechnicalTags(order.notes) && (
           <div className="pt-1.5 text-muted-foreground border-t border-border/30">
-            <span className="font-semibold text-foreground">Nota:</span> {order.notes}
+            <span className="font-semibold text-foreground">Nota:</span> {stripOrderTechnicalTags(order.notes)}
           </div>
         )}
       </div>
@@ -457,6 +475,8 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
   const renderMobileCard = (order: any) => {
     const isSelected = selectedOrderId === order.id;
     const isExpanded = expandedOrderId === order.id;
+    const tableName = extractTableFromNotes(order.notes, order.customer_name);
+    const isTableOrder = isTableQrOrder(order.notes) || !!tableName;
 
     return (
       <Card
@@ -470,7 +490,12 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="font-semibold text-xs text-foreground">#{order.order_number}</span>
-              {getSourceBadge(order.source, order.order_number)}
+              {getSourceBadge(order.source, order.order_number, order.notes)}
+              {tableName && (
+                <span className="inline-flex items-center gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap">
+                  <Utensils className="h-3 w-3" /> {tableName}
+                </span>
+              )}
               {getOrderStatusBadge(order.order_status)}
             </div>
             <span className="font-bold text-sm text-foreground">
@@ -517,10 +542,10 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
                 className="h-7 text-xs flex-1 bg-blue-600 hover:bg-blue-700 text-white"
                 onClick={(e) => {
                   e.stopPropagation();
-                  updateStatusMutation.mutate({ orderId: order.id, status: 'shipped' });
+                  updateStatusMutation.mutate({ orderId: order.id, status: isTableOrder ? 'completed' : 'shipped' });
                 }}
               >
-                Despachar
+                {isTableOrder ? 'Servido' : 'Despachar'}
               </Button>
             )}
             <Button
@@ -590,6 +615,8 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
           {filteredOrders.map((order: any) => {
             const isSelected = selectedOrderId === order.id;
             const isExpanded = expandedOrderId === order.id;
+            const tableName = extractTableFromNotes(order.notes, order.customer_name);
+            const isTableOrder = isTableQrOrder(order.notes) || !!tableName;
 
             return (
               <React.Fragment key={order.id}>
@@ -608,9 +635,9 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
                     )}
                   </TableCell>
                   <TableCell className="py-3 font-medium text-foreground whitespace-nowrap">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-mono font-bold text-xs text-foreground">#{order.order_number}</span>
-                      {getSourceBadge(order.source, order.order_number)}
+                      {getSourceBadge(order.source, order.order_number, order.notes)}
                     </div>
                   </TableCell>
                   <TableCell className="py-3 text-muted-foreground whitespace-nowrap">
@@ -618,7 +645,14 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
                     <div className="text-[11px] text-muted-foreground font-mono">{formatSafe(order.created_at, 'HH:mm', { fallback: '--:--' })}</div>
                   </TableCell>
                   <TableCell className="py-3">
-                    <div className="font-semibold text-foreground leading-snug">{order.customer_name}</div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {tableName && (
+                        <span className="inline-flex items-center gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-md text-[10px] font-black whitespace-nowrap">
+                          <Utensils className="h-3 w-3" /> {tableName}
+                        </span>
+                      )}
+                      <span className="font-semibold text-foreground leading-snug">{order.customer_name}</span>
+                    </div>
                     {order.customer_phone && (
                       <div className="text-[11px] text-muted-foreground font-mono mt-0.5">
                         {order.customer_phone}
@@ -664,10 +698,10 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
                           className="h-7 px-3 text-xs bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg shadow-sm"
                           onClick={(e) => {
                             e.stopPropagation();
-                            updateStatusMutation.mutate({ orderId: order.id, status: 'shipped' });
+                            updateStatusMutation.mutate({ orderId: order.id, status: isTableOrder ? 'completed' : 'shipped' });
                           }}
                         >
-                          Despachar
+                          {isTableOrder ? 'Servido' : 'Despachar'}
                         </Button>
                       )}
 

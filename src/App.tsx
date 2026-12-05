@@ -32,6 +32,7 @@ const Accounting = lazy(() => import("./components/Accounting"));
 const Bank = lazy(() => import("./components/Bank"));
 const Payroll = lazy(() => import("./components/Payroll"));
 const Tienda = lazy(() => import("./pages/Tienda"));
+const MesaOrder = lazy(() => import("./pages/MesaOrder"));
 const BuscarTienda = lazy(() => import("./pages/BuscarTienda"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const UserSubscription = lazy(() => import("./pages/UserSubscription"));
@@ -198,6 +199,8 @@ const App = () => {
               <Route path="/auth" element={<Auth />} />
               <Route path="/store-suspended" element={<StoreSuspended />} />
               <Route path="/tienda/:slug" element={<Tienda />} />
+              <Route path="/mesa/:slug/:tableName" element={<MesaOrder />} />
+              <Route path="/mesa/:slug" element={<MesaOrder />} />
               <Route path="/buscar-tienda" element={<BuscarTienda />} />
               <Route path="/terminos" element={<Terms />} />
               <Route path="/privacidad" element={<Privacy />} />

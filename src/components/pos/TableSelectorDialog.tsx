@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Utensils, Plus, Check, Clock, Sparkles, Settings2, User } from 'lucide-react';
+import { Utensils, Plus, Check, Clock, Sparkles, Settings2, User, QrCode } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { formatDistanceToNow } from 'date-fns';
@@ -19,6 +19,7 @@ import { es } from 'date-fns/locale';
 import { formatDistanceToNowSafe } from '@/lib/dateUtils';
 import { useTableConfig } from '@/hooks/useTableConfig';
 import { TableConfigDialog } from './TableConfigDialog';
+import { TableQRDialog } from './TableQRDialog';
 
 export interface OccupiedTableInfo {
   tableName: string;
@@ -53,6 +54,7 @@ export const TableSelectorDialog: React.FC<TableSelectorDialogProps> = ({
 }) => {
   const { sections } = useTableConfig();
   const [showConfigDialog, setShowConfigDialog] = useState(false);
+  const [showQRDialog, setShowQRDialog] = useState(false);
   const [customTable, setCustomTable] = useState('');
   const [personName, setPersonName] = useState(initialPersonName || '');
   const [activeTab, setActiveTab] = useState(sections[0]?.id || 'salon');
@@ -124,17 +126,30 @@ export const TableSelectorDialog: React.FC<TableSelectorDialogProps> = ({
             </div>
           </DialogHeader>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setShowConfigDialog(true)}
-            className="h-8 text-xs font-bold gap-1.5 border-border/60 hover:bg-muted rounded-xl shrink-0"
-            title="Configurar Mesas y Salones"
-          >
-            <Settings2 className="h-3.5 w-3.5 text-amber-500" />
-            <span className="hidden sm:inline">Configurar</span>
-          </Button>
+          <div className="flex items-center gap-1.5 shrink-0 mr-6">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowQRDialog(true)}
+              className="h-8 text-xs font-bold gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-xl shrink-0"
+              title="Códigos QR y Tablets de Mesas"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">QR Mesas</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowConfigDialog(true)}
+              className="h-8 text-xs font-bold gap-1.5 border-border/60 hover:bg-muted rounded-xl shrink-0"
+              title="Configurar Mesas y Salones"
+            >
+              <Settings2 className="h-3.5 w-3.5 text-amber-500" />
+              <span className="hidden sm:inline">Configurar</span>
+            </Button>
+          </div>
         </div>
 
         <div className="p-4 sm:p-6 space-y-4">
@@ -358,6 +373,14 @@ export const TableSelectorDialog: React.FC<TableSelectorDialogProps> = ({
         <TableConfigDialog
           isOpen={showConfigDialog}
           onClose={() => setShowConfigDialog(false)}
+        />
+      )}
+
+      {showQRDialog && (
+        <TableQRDialog
+          isOpen={showQRDialog}
+          onClose={() => setShowQRDialog(false)}
+          initialTableName={selectedTable}
         />
       )}
     </Dialog>

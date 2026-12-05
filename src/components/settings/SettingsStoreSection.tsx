@@ -4,11 +4,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { Store, Hash, Globe, Building2, Share2, Copy, ExternalLink, QrCode, Download, Palette, CheckCircle2 } from 'lucide-react';
+import { Store, Hash, Globe, Building2, Share2, Copy, ExternalLink, QrCode, Download, Palette, CheckCircle2, Utensils, Tablet } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { QRCodeSVG } from 'qrcode.react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { TableQRDialog } from '@/components/pos/TableQRDialog';
 
 type BusinessType = 'restaurant' | 'store' | 'supermarket';
 
@@ -121,6 +122,7 @@ const SettingsStoreSection: React.FC<SettingsStoreSectionProps> = ({
   const qrRef = useRef<HTMLDivElement>(null);
   const [isEditingName, setIsEditingName] = React.useState(false);
   const [newStoreName, setNewStoreName] = React.useState('');
+  const [showTableQRDialog, setShowTableQRDialog] = React.useState(false);
 
   // Initialize newStoreName when userStore loads
   React.useEffect(() => {
@@ -454,6 +456,41 @@ const SettingsStoreSection: React.FC<SettingsStoreSectionProps> = ({
               </Button>
             </div>
           </div>
+
+          {/* Unique QR Codes & Tablets per Table Section */}
+          <div className="p-6 bg-zinc-900/40 backdrop-blur-md border border-amber-500/20 rounded-[2rem] space-y-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+                  <Utensils className="h-5 w-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-zinc-100 flex items-center gap-2">
+                    QR Único por Mesa y Tablets
+                  </h4>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    Genera e imprime un QR para cada mesa o configura tablets asignadas para que cada pedido salga con su mesa.
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                onClick={() => setShowTableQRDialog(true)}
+                className="rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black h-10 px-4 text-xs gap-2 shrink-0"
+              >
+                <QrCode className="h-4 w-4" />
+                <Tablet className="h-4 w-4" />
+                Gestionar QR de Mesas
+              </Button>
+            </div>
+          </div>
+
+          {showTableQRDialog && (
+            <TableQRDialog
+              isOpen={showTableQRDialog}
+              onClose={() => setShowTableQRDialog(false)}
+            />
+          )}
 
           {/* Links & Sharing Section */}
           <div className="p-6 bg-zinc-900/40 backdrop-blur-md border border-zinc-800/20 rounded-[2rem] space-y-6">

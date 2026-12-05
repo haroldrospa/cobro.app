@@ -349,10 +349,11 @@ const POSContent: React.FC = () => {
       if (!userStore?.id) return [];
       const { data, error } = await supabase
         .from('open_orders')
-        .select('id, order_number, customer_name, total, notes, created_at')
+        .select('id, order_number, customer_name, total, notes, created_at, source')
         .eq('store_id', userStore.id)
-        .eq('source', 'pos')
-        .eq('payment_status', 'pending');
+        .or('source.eq.pos,and(source.eq.web,notes.ilike.%[MESA:%)')
+        .eq('payment_status', 'pending')
+        .neq('order_status', 'cancelled');
       if (error) {
         console.error('Error fetching open orders for tables:', error);
         return [];
@@ -2674,8 +2675,9 @@ const POSContent: React.FC = () => {
         .from('open_orders')
         .select('id, order_number, order_status')
         .eq('store_id', userStore.id)
-        .eq('source', 'pos')
-        .eq('payment_status', 'pending');
+        .or('source.eq.pos,and(source.eq.web,notes.ilike.%[MESA:%)')
+        .eq('payment_status', 'pending')
+        .neq('order_status', 'cancelled');
       return data || [];
     },
     enabled: !!userStore?.id,
@@ -2730,7 +2732,9 @@ const POSContent: React.FC = () => {
         };
       });
 
-      handleLoadWebOrder(cartItems, orderId, customerName, orderNumber, 'pos', data.notes);
+      const resolvedSource: 'pos' | 'web' | 'pedidosya' =
+        data.source === 'web' || data.source === 'pedidosya' ? data.source : 'pos';
+      handleLoadWebOrder(cartItems, orderId, customerName, orderNumber, resolvedSource, data.notes);
     } catch (err) {
       console.error('Error loading order into cart:', err);
       toast({ variant: 'destructive', title: 'Error', description: 'Error al cargar el pedido' });

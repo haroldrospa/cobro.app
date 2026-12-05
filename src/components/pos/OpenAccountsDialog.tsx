@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { formatSafe, formatDistanceToNowSafe } from '@/lib/dateUtils';
 import { format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { ClipboardList, ShoppingCart, FileText, Check, Trash2, Calendar, User, Package, Printer, Merge, X, ArrowRight, Utensils, Clock, LayoutGrid, Search, Settings2, Pencil } from 'lucide-react';
+import { ClipboardList, ShoppingCart, FileText, Check, Trash2, Calendar, User, Package, Printer, Merge, X, ArrowRight, Utensils, Clock, LayoutGrid, Search, Settings2, Pencil, QrCode, Tablet } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -22,9 +22,10 @@ import { useBusinessType } from '@/hooks/useBusinessType';
 import { generatePreCheckPDF } from '@/utils/invoicePdfGenerator';
 import { usePrintSettings } from '@/hooks/usePrintSettings';
 import { cn } from '@/lib/utils';
-import { extractTableFromNotes, formatTableCustomerName, extractPersonFromCustomerName } from '@/utils/tableUtils';
+import { extractTableFromNotes, formatTableCustomerName, extractPersonFromCustomerName, isTableQrOrder, isTableTabletOrder, stripOrderTechnicalTags } from '@/utils/tableUtils';
 import { useTableConfig } from '@/hooks/useTableConfig';
 import { TableConfigDialog } from './TableConfigDialog';
+import { TableQRDialog } from './TableQRDialog';
 import { TableSection } from '@/types/tableConfig';
 export { extractTableFromNotes };
 export const getQuoteValidityInfo = (order: any) => {
@@ -43,14 +44,7 @@ export const getQuoteValidityInfo = (order: any) => {
 // pantallas (Cocina, Delivery) sepan el tipo de pedido sin una columna
 // dedicada. Acá solo mostramos la nota al cajero -- si se muestra tal cual,
 // una nota vacía se ve como el puro tag técnico "[COMPRA AQUÍ]" suelto.
-const displayNotes = (notes?: string | null) => (notes || '')
-  .replace(/\[MESA:[^\]]+\]/gi, '')
-  .replace(/\[COMER AQUÍ\]/g, '')
-  .replace(/\[PARA LLEVAR\]/g, '')
-  .replace(/\[COMPRA AQUÍ\]/g, '')
-  .replace(/\[DELIVERY\]/g, '')
-  .replace(/\[VALIDA_DIAS:[^\]]+\]/gi, '')
-  .trim();
+const displayNotes = (notes?: string | null) => stripOrderTechnicalTags(notes);
 
 interface OpenAccountsDialogProps {
   isOpen: boolean;
@@ -71,6 +65,7 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [orderToDelete, setOrderToDelete] = useState<string | null>(null);
   const [showConfigTables, setShowConfigTables] = useState(false);
+  const [qrDialogTable, setQrDialogTable] = useState<{ open: boolean; tableName?: string | null }>({ open: false });
   const { sections: configuredSections } = useTableConfig();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -144,10 +139,11 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
           )
         `)
         .eq('store_id', userStore.id)
-        .eq('source', 'pos')
+        .or('source.eq.pos,and(source.eq.web,notes.ilike.%[MESA:%)')
         .eq('payment_status', 'pending')
+        .neq('order_status', 'cancelled')
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(80);
 
       if (error) throw error;
       // Excluir los tickets delta de cocina (notas que empiezan con [ACTUALIZADO])
@@ -425,7 +421,8 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
       };
     });
     if (onLoadToCart) {
-      onLoadToCart(cartItems, orderToLoad.id, orderToLoad.customer_name, orderToLoad.order_number, 'pos', orderToLoad.notes, orderToLoad.customer_id);
+      const resolvedSource: 'pos' | 'web' = orderToLoad.source === 'web' ? 'web' : 'pos';
+      onLoadToCart(cartItems, orderToLoad.id, orderToLoad.customer_name, orderToLoad.order_number, resolvedSource, orderToLoad.notes, orderToLoad.customer_id);
     }
     setSelectedOrderId(null);
     onClose();
@@ -501,16 +498,93 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
   const totalAmount = filteredOrders.reduce((sum: number, order: any) => sum + (order.total || 0), 0);
 
   // ─── Tables State & Computations ───
-  const tableToOrderMap = React.useMemo(() => {
-    const map = new Map<string, any>();
+  const tableToOrdersMap = React.useMemo(() => {
+    const map = new Map<string, any[]>();
     filteredOrders.forEach((order: any) => {
-      const tbl = extractTableFromNotes(order.notes);
+      const tbl = extractTableFromNotes(order.notes, order.customer_name);
       if (tbl) {
-        map.set(tbl.toLowerCase().trim(), order);
+        const key = tbl.toLowerCase().trim();
+        const existing = map.get(key) || [];
+        existing.push(order);
+        map.set(key, existing);
       }
     });
     return map;
   }, [filteredOrders]);
+
+  const tableToOrderMap = React.useMemo(() => {
+    const map = new Map<string, any>();
+    tableToOrdersMap.forEach((list, key) => {
+      if (list.length > 0) map.set(key, list[0]);
+    });
+    return map;
+  }, [tableToOrdersMap]);
+
+  // Merge all active orders on a table into one and load directly into POS cart
+  const handleLoadAllTableOrders = async (tableOrders: any[]) => {
+    if (!tableOrders || tableOrders.length === 0) return;
+    if (tableOrders.length === 1) {
+      handleLoadToCart(tableOrders[0]);
+      return;
+    }
+
+    try {
+      const sorted = [...tableOrders].sort(
+        (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+      const primary = sorted[0];
+      const extras = sorted.slice(1);
+
+      for (const extra of extras) {
+        const { error: moveErr } = await supabase
+          .from('open_order_items')
+          .update({ order_id: primary.id })
+          .eq('order_id', extra.id);
+        if (moveErr) throw moveErr;
+      }
+
+      const combinedItemsRaw = sorted.flatMap((o) => o.open_order_items || []);
+      const combinedSubtotal = sorted.reduce((sum, o) => sum + (o.subtotal || 0), 0);
+      const combinedTax = sorted.reduce((sum, o) => sum + (o.tax_total || 0), 0);
+      const combinedTotal = sorted.reduce((sum, o) => sum + (o.total || 0), 0);
+
+      const { error: updErr } = await supabase
+        .from('open_orders')
+        .update({
+          subtotal: combinedSubtotal,
+          tax_total: combinedTax,
+          total: combinedTotal,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', primary.id);
+      if (updErr) throw updErr;
+
+      for (const extra of extras) {
+        await supabase.from('open_orders').delete().eq('id', extra.id);
+      }
+
+      queryClient.invalidateQueries({ queryKey: ['pos-open-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['pos-open-orders-tables'] });
+      queryClient.invalidateQueries({ queryKey: ['web-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['web-orders-count'] });
+
+      handleLoadToCart({
+        ...primary,
+        total: combinedTotal,
+        subtotal: combinedSubtotal,
+        tax_total: combinedTax,
+        open_order_items: combinedItemsRaw,
+      });
+
+      toast({
+        title: 'Pedidos de mesa unificados',
+        description: `Se unieron ${sorted.length} pedidos en una sola cuenta lista para cobrar.`,
+      });
+    } catch (err) {
+      console.error('Error merging table orders:', err);
+      handleLoadToCart(tableOrders[0]);
+    }
+  };
 
   const allConfiguredTablesLower = React.useMemo(() => {
     const set = new Set<string>();
@@ -550,11 +624,11 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
   const tablesTotalAmount = React.useMemo(() => {
     let sum = 0;
     allTablesList.forEach(t => {
-      const ord = tableToOrderMap.get(t.toLowerCase().trim());
-      if (ord) sum += (ord.total || 0);
+      const ords = tableToOrdersMap.get(t.toLowerCase().trim()) || [];
+      ords.forEach((ord: any) => { sum += (ord.total || 0); });
     });
     return sum;
-  }, [allTablesList, tableToOrderMap]);
+  }, [allTablesList, tableToOrdersMap]);
 
   const handleSelectFreeTable = (tableName: string) => {
     if (onSelectTable) {
@@ -678,6 +752,22 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
                 </span>
               )}
 
+              {isTableQrOrder(order.notes) && (
+                <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                  {isTableTabletOrder(order.notes) ? (
+                    <>
+                      <Tablet className="h-3 w-3" />
+                      Tablet
+                    </>
+                  ) : (
+                    <>
+                      <QrCode className="h-3 w-3" />
+                      QR
+                    </>
+                  )}
+                </span>
+              )}
+
               <button
                 type="button"
                 onClick={(e) => {
@@ -777,19 +867,23 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
   };
 
   const renderTableCard = (tableName: string) => {
-    const order = tableToOrderMap.get(tableName.toLowerCase().trim());
-    const isOccupied = !!order;
+    const tableOrders = tableToOrdersMap.get(tableName.toLowerCase().trim()) || [];
+    const order = tableOrders[0];
+    const isOccupied = tableOrders.length > 0;
     const isSelected = order && selectedOrderId === order.id;
 
-    if (isOccupied) {
-      const itemCount = order.open_order_items?.length || 0;
+    if (isOccupied && order) {
+      const itemCount = tableOrders.reduce((sum, o) => sum + (o.open_order_items?.length || 0), 0);
+      const combinedTotal = tableOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+      const hasQrOrder = tableOrders.some((o) => isTableQrOrder(o.notes));
+      const hasTabletOrder = tableOrders.some((o) => isTableTabletOrder(o.notes));
       const timeElapsed = getTimeElapsed(order.created_at);
 
       return (
         <div
           key={tableName}
           onClick={() => setSelectedOrderId(order.id)}
-          onDoubleClick={() => handleLoadToCart(order)}
+          onDoubleClick={() => handleLoadAllTableOrders(tableOrders)}
           className={cn(
             "group relative flex flex-col justify-between p-3.5 rounded-2xl border transition-all duration-150 cursor-pointer gap-2.5",
             isSelected
@@ -804,7 +898,15 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
                 <Utensils className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <h4 className="font-bold text-sm text-foreground truncate">{tableName}</h4>
+                <div className="flex items-center gap-1.5">
+                  <h4 className="font-bold text-sm text-foreground truncate">{tableName}</h4>
+                  {hasQrOrder && (
+                    <span className="inline-flex items-center gap-0.5 text-[9px] font-black px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">
+                      {hasTabletOrder ? <Tablet className="h-2.5 w-2.5" /> : <QrCode className="h-2.5 w-2.5" />}
+                      {hasTabletOrder ? 'Tablet' : 'QR'}
+                    </span>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={(e) => {
@@ -821,9 +923,11 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
               </div>
             </div>
 
-            <Badge className="bg-amber-500 hover:bg-amber-600 text-white text-[10px] px-2 py-0.5 shrink-0 font-semibold shadow-xs">
-              Ocupada
-            </Badge>
+            <div className="flex flex-col items-end gap-1 shrink-0">
+              <Badge className="bg-amber-500 hover:bg-amber-600 text-white text-[10px] px-2 py-0.5 font-semibold shadow-xs">
+                {tableOrders.length > 1 ? `${tableOrders.length} pedidos` : 'Ocupada'}
+              </Badge>
+            </div>
           </div>
 
           {/* Details & Total */}
@@ -834,12 +938,14 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
                 {itemCount} {itemCount === 1 ? 'producto' : 'productos'}
               </span>
               <span className="text-base font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">
-                ${(order.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ${combinedTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             </div>
 
             <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/30">
-              <span className="font-mono text-[10px] text-muted-foreground/80">{order.order_number}</span>
+              <span className="font-mono text-[10px] text-muted-foreground/80">
+                {tableOrders.length > 1 ? `${order.order_number} +${tableOrders.length - 1}` : order.order_number}
+              </span>
               {timeElapsed && (
                 <span className="flex items-center gap-1 text-[10px] text-amber-700 dark:text-amber-300 font-medium">
                   <Clock className="h-3 w-3 opacity-80" />
@@ -850,29 +956,44 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
           </div>
 
           {/* Card Actions */}
-          <div className="flex items-center justify-end gap-1.5 pt-1">
+          <div className="flex items-center justify-between gap-1.5 pt-1">
             <Button
               variant="ghost"
-              size="sm"
-              className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg gap-1"
-              onClick={(e) => handlePrint(e, order)}
-              title="Imprimir Pre-cuenta"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              <span className="text-[11px]">Pre-cuenta</span>
-            </Button>
-
-            <Button
-              size="sm"
-              className="h-8 px-3 text-xs font-semibold gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
+              size="icon"
+              className="h-8 w-8 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-lg shrink-0"
               onClick={(e) => {
                 e.stopPropagation();
-                handleLoadToCart(order);
+                setQrDialogTable({ open: true, tableName });
               }}
+              title={`Código QR / Tablet de ${tableName}`}
             >
-              <ShoppingCart className="h-3.5 w-3.5" />
-              <span>Cargar</span>
+              <QrCode className="h-4 w-4" />
             </Button>
+
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg gap-1"
+                onClick={(e) => handlePrint(e, order)}
+                title="Imprimir Pre-cuenta"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span className="text-[11px]">Pre-cuenta</span>
+              </Button>
+
+              <Button
+                size="sm"
+                className="h-8 px-3 text-xs font-semibold gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleLoadAllTableOrders(tableOrders);
+                }}
+              >
+                <ShoppingCart className="h-3.5 w-3.5" />
+                <span>{tableOrders.length > 1 ? 'Cargar Todo' : 'Cargar'}</span>
+              </Button>
+            </div>
           </div>
         </div>
       );
@@ -905,8 +1026,21 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
           </Badge>
         </div>
 
-        <div className="pt-2 border-t border-border/30 flex items-center justify-between">
-          <span className="text-[11px] text-muted-foreground">Sin comanda abierta</span>
+        <div className="pt-2 border-t border-border/30 flex items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              setQrDialogTable({ open: true, tableName });
+            }}
+            className="h-7 px-2 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 gap-1 rounded-lg -ml-1"
+            title={`Ver QR y enlace Tablet de ${tableName}`}
+          >
+            <QrCode className="h-3.5 w-3.5" />
+            <span>QR / Tablet</span>
+          </Button>
           {onSelectTable && (
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 group-hover:underline flex items-center gap-1">
               Asignar al POS
@@ -1230,6 +1364,18 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
                         </button>
                       )}
                     </div>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setQrDialogTable({ open: true, tableName: null })}
+                      className="h-8 text-xs font-bold gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-xl shrink-0"
+                      title="Ver e imprimir Códigos QR y enlaces Tablet de las Mesas"
+                    >
+                      <QrCode className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Códigos QR</span>
+                    </Button>
 
                     <Button
                       type="button"
@@ -1813,6 +1959,15 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
         <TableConfigDialog
           isOpen={showConfigTables}
           onClose={() => setShowConfigTables(false)}
+        />
+      )}
+
+      {/* ─── Códigos QR y Tablets de Mesas Modal ─── */}
+      {qrDialogTable.open && (
+        <TableQRDialog
+          isOpen={qrDialogTable.open}
+          onClose={() => setQrDialogTable({ open: false })}
+          initialTableName={qrDialogTable.tableName}
         />
       )}
     </>

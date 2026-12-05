@@ -39,6 +39,7 @@ import { playNotificationSound, NotificationSoundType } from '@/utils/notificati
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { extractTableFromNotes, isTableQrOrder, isTableTabletOrder, stripOrderTechnicalTags } from '@/utils/tableUtils';
 
 interface OrderItem {
     id: string;
@@ -688,6 +689,25 @@ const KitchenDisplay: React.FC = () => {
                                                 <span className="text-xs font-mono font-black bg-black text-white px-2.5 py-0.5 rounded-md border border-zinc-700 shrink-0">
                                                     #{order.order_number.split('-').pop()}
                                                 </span>
+                                                {(() => {
+                                                    const kdsTable = extractTableFromNotes(order.notes, order.customer_name);
+                                                    const kdsIsQr = isTableQrOrder(order.notes);
+                                                    const kdsIsTablet = isTableTabletOrder(order.notes);
+                                                    return (
+                                                        <>
+                                                            {kdsTable && (
+                                                                <span className="text-[10px] font-black bg-amber-500 text-zinc-950 px-2 py-0.5 rounded-md uppercase shadow-xs">
+                                                                    🍽️ {kdsTable}
+                                                                </span>
+                                                            )}
+                                                            {kdsIsQr && (
+                                                                <span className="text-[10px] font-black bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-md uppercase">
+                                                                    {kdsIsTablet ? '📟 TABLET' : '📱 QR'}
+                                                                </span>
+                                                            )}
+                                                        </>
+                                                    );
+                                                })()}
                                                 {order.notes && (order.notes.includes('[PARA LLEVAR]') || order.notes.includes('[DELIVERY]')) ? (
                                                     <span className="text-[10px] font-black bg-orange-500/20 text-orange-400 border border-orange-500/40 px-2 py-0.5 rounded-md uppercase">
                                                         🛍️ {order.notes.includes('[DELIVERY]') ? 'DELIVERY' : 'LLEVAR'}
@@ -764,8 +784,8 @@ const KitchenDisplay: React.FC = () => {
                                         </tbody>
                                     </table>
 
-                                    {order.notes && order.notes.replace(/\[PARA LLEVAR\]/g, '').replace(/\[COMER AQUÍ\]/g, '').replace(/\[COMPRA AQUÍ\]/g, '').replace(/\[DELIVERY\]/g, '').replace(/\[ACTUALIZADO\]/g, '').trim() !== '' && (() => {
-                                        const cleanNote = order.notes.replace(/\[PARA LLEVAR\]/g, '').replace(/\[COMER AQUÍ\]/g, '').replace(/\[COMPRA AQUÍ\]/g, '').replace(/\[DELIVERY\]/g, '').replace(/\[ACTUALIZADO\]/g, '').trim();
+                                    {order.notes && stripOrderTechnicalTags(order.notes) !== '' && (() => {
+                                        const cleanNote = stripOrderTechnicalTags(order.notes);
                                         const isUpdateNote = cleanNote.startsWith('Pedido actualizado de:');
                                         const refMatch = cleanNote.match(/#([A-Z0-9-]+)/);
                                         const refOrderNumber = refMatch ? refMatch[1] : null;

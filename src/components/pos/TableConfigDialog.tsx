@@ -30,10 +30,12 @@ import {
   X,
   RotateCcw,
   Layers,
+  QrCode,
 } from 'lucide-react';
 import { useTableConfig } from '@/hooks/useTableConfig';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { TableQRDialog } from './TableQRDialog';
 
 interface TableConfigDialogProps {
   isOpen: boolean;
@@ -73,6 +75,13 @@ export const TableConfigDialog: React.FC<TableConfigDialogProps> = ({ isOpen, on
 
   // Confirmar eliminación de zona
   const [sectionToDelete, setSectionToDelete] = useState<string | null>(null);
+
+  // Diálogo de Códigos QR de Mesas
+  const [qrDialogState, setQrDialogState] = useState<{
+    open: boolean;
+    tableName?: string | null;
+    sectionId?: string | null;
+  }>({ open: false });
 
   // Mantener zona activa válida si cambia sections
   const currentSection = sections.find((s) => s.id === activeSectionId) || sections[0];
@@ -177,10 +186,27 @@ export const TableConfigDialog: React.FC<TableConfigDialogProps> = ({ isOpen, on
                   Configuración de Mesas y Salones
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground">
-                  Organiza las áreas de tu local (Salón, Barra, Terraza, VIP) y gestiona sus mesas.
+                  Organiza las áreas de tu local (Salón, Barra, Terraza, VIP), gestiona sus mesas y genera sus códigos QR.
                 </DialogDescription>
               </div>
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setQrDialogState({
+                  open: true,
+                  tableName: null,
+                  sectionId: currentSection?.id || null,
+                })
+              }
+              className="h-8 text-xs font-bold gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-xl shrink-0 mr-6"
+              title="Ver e imprimir códigos QR únicos por mesa"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Códigos QR</span>
+            </Button>
           </DialogHeader>
 
           {/* Body */}
@@ -422,6 +448,20 @@ export const TableConfigDialog: React.FC<TableConfigDialogProps> = ({ isOpen, on
                             <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100 transition-opacity">
                               <button
                                 type="button"
+                                onClick={() =>
+                                  setQrDialogState({
+                                    open: true,
+                                    tableName: table,
+                                    sectionId: currentSection.id,
+                                  })
+                                }
+                                className="p-1 hover:text-emerald-600 rounded transition-colors text-muted-foreground"
+                                title={`Código QR y Tablet de ${table}`}
+                              >
+                                <QrCode className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => setEditingTable({ oldName: table, newName: table })}
                                 className="p-1 hover:text-primary rounded transition-colors text-muted-foreground"
                                 title="Renombrar mesa"
@@ -515,6 +555,14 @@ export const TableConfigDialog: React.FC<TableConfigDialogProps> = ({ isOpen, on
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {qrDialogState.open && (
+        <TableQRDialog
+          isOpen={qrDialogState.open}
+          onClose={() => setQrDialogState({ open: false })}
+          initialTableName={qrDialogState.tableName}
+          initialSectionId={qrDialogState.sectionId}
+        />
+      )}
     </>
   );
 };

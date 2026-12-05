@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   ShoppingCart, Store, Plus, Minus, Trash2, ArrowLeft, Package,
   Search, Sparkles, Tag, Filter, X, ChevronRight, Star, Percent,
@@ -66,6 +66,23 @@ const getDiscountedPrice = (product: Product): number => {
 
 const Tienda: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  // If a customer arrives at /tienda/:slug?mesa=... redirect seamlessly to the fast table ordering view
+  useEffect(() => {
+    const mesaParam = searchParams.get('mesa') || searchParams.get('table');
+    if (slug && mesaParam && mesaParam.trim()) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('mesa');
+      nextParams.delete('table');
+      const qs = nextParams.toString();
+      navigate(
+        `/mesa/${encodeURIComponent(slug)}/${encodeURIComponent(mesaParam.trim())}${qs ? `?${qs}` : ''}`,
+        { replace: true }
+      );
+    }
+  }, [slug, searchParams, navigate]);
 
   // Try to find store by Slug first, then by Store Code (for QR codes)
   const { data: storeBySlug, isLoading: loadingSlug } = useStoreBySlug(slug);

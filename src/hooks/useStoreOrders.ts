@@ -24,6 +24,7 @@ interface CreateStoreOrderData {
   tax_total: number;
   total: number;
   notes?: string;
+  order_status?: 'pending' | 'confirmed' | 'preparing' | 'shipped' | 'completed';
   items: StoreOrderItem[];
 }
 
@@ -60,7 +61,7 @@ export const useCreateStoreOrder = () => {
           total: data.total,
           notes: data.notes,
           source: 'web',
-          order_status: 'pending',
+          order_status: data.order_status || 'pending',
           payment_status: 'pending',
           profile_id: null // Public web order
         });
