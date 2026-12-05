@@ -234,6 +234,17 @@ const KitchenDisplay: React.FC = () => {
                     queryClient.invalidateQueries({ queryKey: ['kitchen-orders', userStore.id] });
                 }
             )
+            .on(
+                'postgres_changes',
+                {
+                    event: 'INSERT',
+                    schema: 'public',
+                    table: 'open_order_items',
+                },
+                () => {
+                    queryClient.invalidateQueries({ queryKey: ['kitchen-orders', userStore.id] });
+                }
+            )
             .subscribe((status) => {
                 console.log('🍳 Kitchen realtime status:', status);
             });
@@ -272,7 +283,10 @@ const KitchenDisplay: React.FC = () => {
                 .order('created_at', { ascending: true });
 
             if (error) throw error;
-            return data as KitchenOrder[];
+            // Ocultar órdenes incompletas sin ítems (ej. mientras se insertan los ítems o por fallo previo)
+            return ((data || []) as KitchenOrder[]).filter(
+                (o) => Array.isArray(o.open_order_items) && o.open_order_items.length > 0
+            );
         },
         enabled: !!userStore?.id,
         refetchInterval: 3000, // Safety net: poll every 3s in case realtime misses something
@@ -294,7 +308,10 @@ const KitchenDisplay: React.FC = () => {
                 .limit(20);
 
             if (error) throw error;
-            return data as KitchenOrder[];
+            // Ocultar órdenes incompletas sin ítems (ej. mientras se insertan los ítems o por fallo previo)
+            return ((data || []) as KitchenOrder[]).filter(
+                (o) => Array.isArray(o.open_order_items) && o.open_order_items.length > 0
+            );
         },
         enabled: !!userStore?.id && showHistory,
     });
