@@ -891,6 +891,7 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
       const hasQrOrder = tableOrders.some((o) => isTableQrOrder(o.notes));
       const hasTabletOrder = tableOrders.some((o) => isTableTabletOrder(o.notes));
       const timeElapsed = getTimeElapsed(order.created_at);
+      const personLabel = extractPersonFromCustomerName(order.customer_name, tableName);
 
       return (
         <div
@@ -898,169 +899,120 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
           onClick={() => setSelectedOrderId(order.id)}
           onDoubleClick={() => handleLoadAllTableOrders(tableOrders)}
           className={cn(
-            "group relative flex flex-col justify-between p-3.5 rounded-2xl border transition-all duration-150 cursor-pointer gap-2.5",
+            "group relative flex flex-col justify-between p-3 rounded-xl border transition-all duration-150 cursor-pointer gap-2",
             isSelected
-              ? "border-amber-500 ring-2 ring-amber-500/30 bg-amber-500/10 shadow-md"
-              : "border-amber-500/30 bg-card hover:border-amber-500/60 hover:bg-amber-500/[0.04] shadow-xs"
+              ? "border-amber-500 ring-1 ring-amber-500/40 bg-amber-500/10"
+              : "border-amber-500/35 bg-amber-500/[0.04] hover:border-amber-500/60"
           )}
         >
-          {/* Top Bar of Card */}
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-400 flex items-center justify-center font-bold text-xs shrink-0">
-                <Utensils className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h4 className="font-bold text-sm text-foreground truncate">{tableName}</h4>
-                  {hasQrOrder && (
-                    <span className="inline-flex items-center gap-0.5 text-[9px] font-black px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">
-                      {hasTabletOrder ? <Tablet className="h-2.5 w-2.5" /> : <QrCode className="h-2.5 w-2.5" />}
-                      {hasTabletOrder ? 'Tablet' : 'QR'}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleOpenEditNameModal(order, tableName);
-                  }}
-                  className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-amber-600 dark:hover:text-amber-400 mt-0.5 group/mname transition-colors px-1 py-0.5 -ml-1 rounded hover:bg-muted/80 cursor-pointer"
-                  title="Haz clic para asignar o cambiar el nombre a la mesa"
+          {/* Header: Status dot + Table name + Total */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
+              <h4 className="font-bold text-sm text-foreground truncate">{tableName}</h4>
+              {hasQrOrder && (
+                <span
+                  className="inline-flex items-center text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-500 shrink-0"
+                  title={hasTabletOrder ? 'Pedido desde Tablet' : 'Pedido desde QR'}
                 >
-                  <User className="h-3 w-3 shrink-0 opacity-70 group-hover/mname:text-amber-500" />
-                  <span className="truncate max-w-[130px] font-semibold">{order.customer_name || 'Sin nombre'}</span>
-                  <Pencil className="h-2.5 w-2.5 opacity-60 group-hover/mname:opacity-100 group-hover/mname:text-amber-500 transition-opacity shrink-0" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-col items-end gap-1 shrink-0">
-              <Badge className="bg-amber-500 hover:bg-amber-600 text-white text-[10px] px-2 py-0.5 font-semibold shadow-xs">
-                {tableOrders.length > 1 ? `${tableOrders.length} pedidos` : 'Ocupada'}
-              </Badge>
-            </div>
-          </div>
-
-          {/* Details & Total */}
-          <div className="bg-muted/40 rounded-xl p-2.5 border border-border/40 space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground text-[11px] font-medium flex items-center gap-1">
-                <Package className="h-3 w-3 opacity-70" />
-                {itemCount} {itemCount === 1 ? 'producto' : 'productos'}
-              </span>
-              <span className="text-base font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">
-                ${combinedTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/30">
-              <span className="font-mono text-[10px] text-muted-foreground/80">
-                {tableOrders.length > 1 ? `${order.order_number} +${tableOrders.length - 1}` : order.order_number}
-              </span>
-              {timeElapsed && (
-                <span className="flex items-center gap-1 text-[10px] text-amber-700 dark:text-amber-300 font-medium">
-                  <Clock className="h-3 w-3 opacity-80" />
-                  {timeElapsed}
+                  {hasTabletOrder ? 'Tablet' : 'QR'}
+                </span>
+              )}
+              {tableOrders.length > 1 && (
+                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-500 shrink-0">
+                  ×{tableOrders.length}
                 </span>
               )}
             </div>
+            <span className="text-sm font-bold text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
+              ${combinedTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
           </div>
 
-          {/* Card Actions */}
-          <div className="flex items-center justify-between gap-1.5 pt-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-lg shrink-0"
+          {/* Middle: Person / Meta */}
+          <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setQrDialogTable({ open: true, tableName });
+                handleOpenEditNameModal(order, tableName);
               }}
-              title={`Código QR / Tablet de ${tableName}`}
+              className="flex items-center gap-1 hover:text-foreground truncate transition-colors cursor-pointer"
+              title="Cambiar nombre del cliente"
             >
-              <QrCode className="h-4 w-4" />
-            </Button>
+              <span className="truncate">{personLabel || `${itemCount} ${itemCount === 1 ? 'ítem' : 'ítems'}`}</span>
+              <Pencil className="h-2.5 w-2.5 opacity-0 group-hover:opacity-70 shrink-0 transition-opacity" />
+            </button>
+            {timeElapsed && (
+              <span className="text-[10px] opacity-75 shrink-0">{timeElapsed}</span>
+            )}
+          </div>
 
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg gap-1"
+          {/* Actions */}
+          <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-border/30">
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setQrDialogTable({ open: true, tableName });
+                }}
+                className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/70 hover:text-emerald-500 hover:bg-emerald-500/10 transition-colors"
+                title={`Código QR / Tablet de ${tableName}`}
+              >
+                <QrCode className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={(e) => handlePrint(e, order)}
+                className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/70 hover:text-foreground hover:bg-muted transition-colors"
                 title="Imprimir Pre-cuenta"
               >
                 <Printer className="h-3.5 w-3.5" />
-                <span className="text-[11px]">Pre-cuenta</span>
-              </Button>
-
-              <Button
-                size="sm"
-                className="h-8 px-3 text-xs font-semibold gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleLoadAllTableOrders(tableOrders);
-                }}
-              >
-                <ShoppingCart className="h-3.5 w-3.5" />
-                <span>{tableOrders.length > 1 ? 'Cargar Todo' : 'Cargar'}</span>
-              </Button>
+              </button>
             </div>
+
+            <Button
+              size="sm"
+              className="h-7 px-2.5 text-[11px] font-semibold rounded-lg bg-amber-600 hover:bg-amber-500 text-white shadow-none"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleLoadAllTableOrders(tableOrders);
+              }}
+            >
+              {tableOrders.length > 1 ? 'Cargar todo' : 'Cargar'}
+            </Button>
           </div>
         </div>
       );
     }
 
-    // Mesa Libre
+    // Mesa Libre — minimalista
     return (
       <div
         key={tableName}
         onClick={() => onSelectTable && handleSelectFreeTable(tableName)}
         className={cn(
-          "group relative flex flex-col justify-between p-3.5 rounded-2xl border transition-all duration-150 gap-3",
-          onSelectTable ? "cursor-pointer hover:border-emerald-500/60 hover:bg-emerald-500/[0.04]" : "",
-          "border-border/60 bg-card/60 hover:shadow-xs"
+          "group relative flex items-center justify-between px-3.5 py-3.5 rounded-xl border border-border/50 bg-card/50 transition-all duration-150",
+          onSelectTable ? "cursor-pointer hover:border-emerald-500/50 hover:bg-emerald-500/[0.04]" : ""
         )}
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
-              <Utensils className="h-4 w-4" />
-            </div>
-            <div>
-              <h4 className="font-bold text-sm text-foreground">{tableName}</h4>
-              <span className="text-[11px] text-muted-foreground">Mesa disponible</span>
-            </div>
-          </div>
-
-          <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10 text-[10px] px-2 py-0.5 font-semibold">
-            Libre
-          </Badge>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="h-2 w-2 rounded-full bg-emerald-500/80 shrink-0" />
+          <h4 className="font-semibold text-sm text-foreground truncate">{tableName}</h4>
         </div>
 
-        <div className="pt-2 border-t border-border/30 flex items-center justify-between gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              setQrDialogTable({ open: true, tableName });
-            }}
-            className="h-7 px-2 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 gap-1 rounded-lg -ml-1"
-            title={`Ver QR y enlace Tablet de ${tableName}`}
-          >
-            <QrCode className="h-3.5 w-3.5" />
-            <span>QR / Tablet</span>
-          </Button>
-          {onSelectTable && (
-            <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 group-hover:underline flex items-center gap-1">
-              Asignar al POS
-              <ArrowRight className="h-3 w-3" />
-            </span>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setQrDialogTable({ open: true, tableName });
+          }}
+          className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 group-hover:text-emerald-500 hover:bg-emerald-500/10 transition-colors shrink-0"
+          title={`Código QR / Tablet de ${tableName}`}
+        >
+          <QrCode className="h-3.5 w-3.5" />
+        </button>
       </div>
     );
   };
@@ -1251,20 +1203,20 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
               </div>
             </div>
 
-            {/* Sub-description */}
-            <DialogDescription className="text-xs text-muted-foreground mt-1">
-              {activeMainTab === 'orders' ? (
-                mergeMode
-                  ? mergeTarget
-                    ? `Destino: ${targetOrder?.customer_name || '...'} — Selecciona cuentas a fusionar`
-                    : 'Toca la cuenta DESTINO (que recibirá los productos)'
-                  : 'Cuentas en espera. Toca para seleccionar o doble clic para cargar directo al POS'
-              ) : activeMainTab === 'quotes' ? (
-                'Cotizaciones vigentes guardadas en el POS (30 días). Haz clic en "Facturar" para cargar los servicios al POS y cobrar.'
-              ) : (
-                'Visualiza el estado de las mesas en tiempo real. Toca una mesa libre para asignarla o una ocupada para ver su cuenta.'
-              )}
-            </DialogDescription>
+            {/* Sub-description (oculto en Mesas para vista más limpia) */}
+            {activeMainTab !== 'tables' && (
+              <DialogDescription className="text-xs text-muted-foreground mt-1">
+                {activeMainTab === 'orders' ? (
+                  mergeMode
+                    ? mergeTarget
+                      ? `Destino: ${targetOrder?.customer_name || '...'} — Selecciona cuentas a fusionar`
+                      : 'Toca la cuenta DESTINO (que recibirá los productos)'
+                    : 'Cuentas en espera. Toca para seleccionar o doble clic para cargar directo al POS'
+                ) : (
+                  'Cotizaciones vigentes guardadas en el POS (30 días). Haz clic en "Facturar" para cargar los servicios al POS y cobrar.'
+                )}
+              </DialogDescription>
+            )}
           </DialogHeader>
 
           {/* Content Area */}
@@ -1313,23 +1265,23 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
                 </ScrollArea>
               )
             ) : (
-              /* TAB 3: MESAS */
-              <div className="flex flex-col flex-1 min-h-0 gap-3.5">
-                {/* Metrics and Filters Bar */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-                  {/* Zone Filters */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+              /* TAB 3: MESAS — Vista minimalista */
+              <div className="flex flex-col flex-1 min-h-0 gap-3">
+                {/* Clean Minimalist Toolbar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  {/* Zone Pills (wrap cleanly, zero scrollbars) */}
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setSelectedZone('all')}
                       className={cn(
-                        "px-3 py-1 rounded-lg text-xs font-bold transition-all border whitespace-nowrap",
+                        "px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors",
                         selectedZone === 'all'
-                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                          : "bg-card border-border/60 hover:bg-muted text-muted-foreground"
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
                       )}
                     >
-                      Todas ({allTablesList.length})
+                      Todas
                     </button>
                     {allSections.map(sec => {
                       const secOccupied = sec.tables.filter(t => tableToOrderMap.has(t.toLowerCase().trim())).length;
@@ -1339,39 +1291,43 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
                           type="button"
                           onClick={() => setSelectedZone(sec.id)}
                           className={cn(
-                            "px-3 py-1 rounded-lg text-xs font-bold transition-all border whitespace-nowrap flex items-center gap-1.5",
+                            "px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5",
                             selectedZone === sec.id
-                              ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                              : "bg-card border-border/60 hover:bg-muted text-muted-foreground"
+                              ? "bg-primary text-primary-foreground"
+                              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
                           )}
                         >
                           <span>{sec.name}</span>
-                          <span className={cn(
-                            "px-1 py-0.2 rounded-full text-[10px] font-extrabold",
-                            secOccupied > 0 ? "bg-amber-500/20 text-amber-700 dark:text-amber-400" : "bg-muted text-muted-foreground"
-                          )}>
-                            {secOccupied}/{sec.tables.length}
-                          </span>
+                          {secOccupied > 0 && (
+                            <span className={cn(
+                              "px-1.5 py-0.2 rounded-full text-[10px] font-bold",
+                              selectedZone === sec.id
+                                ? "bg-primary-foreground/20 text-primary-foreground"
+                                : "bg-amber-500/20 text-amber-500"
+                            )}>
+                              {secOccupied}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* Search Input & Config Button */}
-                  <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-                    <div className="relative flex-1 sm:w-56 shrink-0">
-                      <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground opacity-60" />
+                  {/* Compact Search + Actions */}
+                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                    <div className="relative flex-1 sm:w-44">
+                      <Search className="h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/60" />
                       <Input
-                        placeholder="Buscar mesa o cliente..."
+                        placeholder="Buscar mesa..."
                         value={tableSearchQuery}
                         onChange={(e) => setTableSearchQuery(e.target.value)}
-                        className="pl-8 h-8 text-xs bg-card border-border/60 rounded-xl"
+                        className="pl-8 h-8 text-xs bg-muted/30 border-border/50 rounded-lg"
                       />
                       {tableSearchQuery && (
                         <button
                           type="button"
                           onClick={() => setTableSearchQuery('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -1380,61 +1336,39 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
 
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       onClick={() => setQrDialogTable({ open: true, tableName: null })}
-                      className="h-8 text-xs font-bold gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-xl shrink-0"
-                      title="Ver e imprimir Códigos QR y enlaces Tablet de las Mesas"
+                      className="h-8 px-2.5 text-xs font-semibold gap-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-lg shrink-0"
+                      title="Ver e imprimir Códigos QR y enlaces Tablet"
                     >
                       <QrCode className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Códigos QR</span>
+                      <span>QR</span>
                     </Button>
 
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       onClick={() => setShowConfigTables(true)}
-                      className="h-8 text-xs font-bold gap-1.5 border-border/60 hover:bg-muted rounded-xl shrink-0"
+                      className="h-8 px-2.5 text-xs font-semibold gap-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg shrink-0"
                       title="Configurar Mesas y Zonas"
                     >
-                      <Settings2 className="h-3.5 w-3.5 text-amber-500" />
-                      <span className="hidden sm:inline">Configurar Mesas</span>
+                      <Settings2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Configurar</span>
                     </Button>
                   </div>
                 </div>
 
-                {/* Status Bar */}
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 shrink-0">
-                  <div className="p-2.5 rounded-xl border border-border/40 bg-card/60 flex items-center justify-between">
-                    <span className="text-[11px] text-muted-foreground font-medium">Total Mesas</span>
-                    <span className="text-xs font-bold text-foreground">{allTablesList.length}</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 flex items-center justify-between">
-                    <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">Libres</span>
-                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">{freeTablesCount}</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl border border-amber-500/20 bg-amber-500/5 flex items-center justify-between">
-                    <span className="text-[11px] text-amber-700 dark:text-amber-400 font-medium">Ocupadas</span>
-                    <span className="text-xs font-bold text-amber-700 dark:text-amber-400">{occupiedTablesCount}</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl border border-border/40 bg-card/60 hidden sm:flex items-center justify-between">
-                    <span className="text-[11px] text-muted-foreground font-medium">En Cuentas</span>
-                    <span className="text-xs font-bold text-primary">
-                      ${tablesTotalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Tables Grid */}
+                {/* Minimalist Tables Grid */}
                 <ScrollArea className="flex-1 -mr-2 pr-3">
                   {filteredTablesToDisplay.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground">
-                      <Utensils className="h-8 w-8 stroke-[1.5] mb-2 opacity-40" />
-                      <p className="text-xs font-medium">No se encontraron mesas para el filtro actual</p>
+                      <Utensils className="h-7 w-7 stroke-[1.5] mb-2 opacity-40" />
+                      <p className="text-xs">No se encontraron mesas</p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pb-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 pb-3">
                       {filteredTablesToDisplay.map((tbl) => renderTableCard(tbl))}
                     </div>
                   )}
