@@ -61,24 +61,71 @@ export const useCreateStoreOrder = () => {
 
   return useMutation({
     mutationFn: async (data: CreateStoreOrderData) => {
-      // 1. Generate order number with 'web' prefix (with safe fallback)
+      const normalizedItems = data.items.map((item) => ({
+        product_id: item.product_id,
+        product_name: item.product_name,
+        quantity: item.quantity,
+        unit_price: round2(item.unit_price),
+        tax_percentage: round2(item.tax_percentage),
+        tax_amount: round2(item.tax_amount),
+        subtotal: round2(item.subtotal),
+        total: round2(item.total),
+      }));
+
+      // 1. Prefer atomic SECURITY DEFINER RPC (creates order + items in one transaction,
+      //    preventing orphan empty orders and RLS rejections on open_order_items).
+      const { data: rpcResult, error: rpcError } = await (publicAnonSupabase as any).rpc(
+        'create_public_store_order',
+        {
+          p_store_id: data.store_id,
+          p_customer_name: data.customer_name,
+          p_customer_phone: data.customer_phone || null,
+          p_customer_email: data.customer_email || null,
+          p_customer_address: data.customer_address || null,
+          p_payment_method: data.payment_method || 'pending',
+          p_subtotal: round2(data.subtotal),
+          p_discount_total: round2(data.discount_total),
+          p_tax_total: round2(data.tax_total),
+          p_total: round2(data.total),
+          p_notes: data.notes || null,
+          p_order_status: data.order_status || 'pending',
+          p_items: normalizedItems,
+        }
+      );
+
+      if (!rpcError && rpcResult?.id) {
+        return {
+          id: String(rpcResult.id),
+          order_number: String(rpcResult.order_number || ''),
+        };
+      }
+
+      // If RPC exists and returned a real business error (not "function not found"), rethrow
+      const isMissingRpc =
+        rpcError?.code === 'PGRST202' ||
+        rpcError?.code === '42883' ||
+        rpcError?.message?.toLowerCase().includes('could not find the function');
+
+      if (rpcError && !isMissingRpc) {
+        throw rpcError;
+      }
+
+      // 2. Fallback to direct table inserts (requires open_order_items anon INSERT policy)
       let orderNumber: string;
       try {
-        const { data: rpcNumber, error: orderNumberError } = await publicAnonSupabase
-          .rpc('generate_order_number', { order_source: 'web' });
+        const { data: rpcNumber, error: orderNumberError } = await publicAnonSupabase.rpc(
+          'generate_order_number',
+          { order_source: 'web' }
+        );
         if (orderNumberError || !rpcNumber) {
-          console.warn('generate_order_number fallback triggered:', orderNumberError);
           orderNumber = generateFallbackOrderNumber();
         } else {
           orderNumber = String(rpcNumber);
         }
-      } catch (rpcErr) {
-        console.warn('generate_order_number exception, using fallback:', rpcErr);
+      } catch {
         orderNumber = generateFallbackOrderNumber();
       }
 
-      // IMPORTANT: For public (anon) checkout, RLS blocks SELECT/RETURNING on open_orders.
-      // We generate the UUID client-side so we don't need to read back the inserted row.
       const orderId = generateClientUUID();
 
       const buildOrderPayload = (num: string) => ({
@@ -98,15 +145,13 @@ export const useCreateStoreOrder = () => {
         source: 'web',
         order_status: data.order_status || 'pending',
         payment_status: 'pending',
-        profile_id: null, // Public web / table QR order
+        profile_id: null,
       });
 
-      // 2. Insert open order as pure anon (always matches "Public can create web orders")
       let { error: orderError } = await publicAnonSupabase
         .from('open_orders')
         .insert(buildOrderPayload(orderNumber));
 
-      // Retry once with a unique fallback number if there was an order_number collision
       if (orderError && orderError.code === '23505') {
         orderNumber = generateFallbackOrderNumber();
         const retry = await publicAnonSupabase
@@ -117,17 +162,9 @@ export const useCreateStoreOrder = () => {
 
       if (orderError) throw orderError;
 
-      // 3. Insert order items as pure anon (always matches "Insert items for web orders" TO anon)
-      const orderItems = data.items.map((item) => ({
+      const orderItems = normalizedItems.map((item) => ({
         order_id: orderId,
-        product_id: item.product_id,
-        product_name: item.product_name,
-        quantity: item.quantity,
-        unit_price: round2(item.unit_price),
-        tax_percentage: round2(item.tax_percentage),
-        tax_amount: round2(item.tax_amount),
-        subtotal: round2(item.subtotal),
-        total: round2(item.total),
+        ...item,
       }));
 
       const { error: itemsError } = await publicAnonSupabase
@@ -141,6 +178,7 @@ export const useCreateStoreOrder = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['open-orders'] });
       queryClient.invalidateQueries({ queryKey: ['pos-open-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['pos-open-orders-tables'] });
       queryClient.invalidateQueries({ queryKey: ['web-orders'] });
       queryClient.invalidateQueries({ queryKey: ['shopper-orders'] });
     },
