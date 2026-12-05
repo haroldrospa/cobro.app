@@ -6,7 +6,6 @@ import {
   X,
   Plus,
   Minus,
-  Trash2,
   ShoppingBag,
   CheckCircle2,
   Sun,
@@ -18,18 +17,13 @@ import {
   AlertTriangle,
   Maximize,
   Minimize,
-  MessageSquare,
   Tablet,
-  QrCode,
-  ChefHat,
-  User,
   Package,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Separator } from '@/components/ui/separator';
 import { useTheme } from '@/components/ThemeProvider';
 import { useStoreBySlug, useStoreByStoreCode } from '@/hooks/useStore';
 import { useStoreProducts } from '@/hooks/useStoreProducts';
@@ -802,41 +796,13 @@ const MesaOrder: React.FC = () => {
       <main className="max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 space-y-4">
         {/* Closed Business Notice */}
         {!isStoreCurrentlyOpen && (
-          <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
-            <AlertTriangle className="h-5 w-5 shrink-0" />
-            <p className="text-xs font-bold">
-              El negocio se encuentra fuera de horario en este momento. Consulta con un mesero.
+          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 flex items-center gap-2 text-rose-600 dark:text-rose-400">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <p className="text-xs font-semibold">
+              El negocio se encuentra fuera de horario en este momento.
             </p>
           </div>
         )}
-
-        {/* Quick Table Banner */}
-        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-amber-500/10 via-emerald-500/5 to-transparent border border-amber-500/20">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-9 w-9 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              {isTabletMode ? <Tablet className="h-4 w-4" /> : <QrCode className="h-4 w-4" />}
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-black text-slate-900 dark:text-white leading-tight">
-                Ordenando para <span className="text-amber-600 dark:text-amber-400">{tableName}</span>
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                Agrega lo que desees y envía tu orden directo a cocina en segundos
-              </p>
-            </div>
-          </div>
-          {isTabletMode && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowTabletWelcome(true)}
-              className="h-8 text-[11px] font-bold text-slate-500 shrink-0"
-            >
-              Inicio
-            </Button>
-          )}
-        </div>
 
         {/* Product Grid */}
         {filteredProducts.length === 0 ? (
@@ -1008,190 +974,136 @@ const MesaOrder: React.FC = () => {
         </div>
       )}
 
-      {/* 1-Step Order Review & Send Dialog */}
+      {/* 1-Step Order Review & Send Dialog — Minimalista */}
       <Dialog open={showCartDialog} onOpenChange={setShowCartDialog}>
         <DialogContent
           centerVertically
-          className="w-[calc(100%-1rem)] sm:max-w-lg max-h-[calc(var(--visual-viewport-height,100dvh)-1.25rem)] sm:max-h-[88dvh] flex flex-col p-0 gap-0 rounded-2xl sm:rounded-3xl overflow-hidden bg-white dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 shadow-2xl"
+          className="w-[calc(100%-1.25rem)] sm:max-w-md max-h-[calc(var(--visual-viewport-height,100dvh)-1.5rem)] sm:max-h-[85dvh] flex flex-col p-0 gap-0 rounded-2xl overflow-hidden bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 shadow-2xl"
         >
-          <DialogHeader className="shrink-0 px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/60 text-left">
-            <div className="flex items-center gap-2.5 pr-8">
-              <div className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <Utensils className="h-4 w-4" />
-              </div>
-              <div className="text-left min-w-0">
-                <DialogTitle className="text-base font-black text-slate-900 dark:text-white leading-tight">
-                  Confirmar Pedido
-                </DialogTitle>
-                <p className="text-xs font-bold text-amber-600 dark:text-amber-400 truncate mt-0.5">
-                  Mesa asignada: {tableName}{zoneName ? ` • ${zoneName}` : ''}
-                </p>
-              </div>
-            </div>
+          {/* Minimalist Header */}
+          <DialogHeader className="shrink-0 px-5 py-4 border-b border-slate-100 dark:border-zinc-800/80 text-left">
+            <DialogTitle className="text-base font-bold tracking-tight text-slate-900 dark:text-white leading-tight pr-8">
+              Tu pedido
+            </DialogTitle>
+            <p className="text-xs font-medium text-amber-600 dark:text-amber-400 mt-0.5 truncate">
+              {tableName}{zoneName ? ` · ${zoneName}` : ''}
+            </p>
           </DialogHeader>
 
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5">
-            <div className="space-y-3.5">
-              {/* Items list */}
-              <div className="space-y-2">
-                {cart.map((item) => {
-                  const unitPrice = getDiscountedPrice(item.product);
-                  const isNoteOpen = expandedNoteId === item.product.id || !!item.note;
+          {/* Clean Scrollable Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-2">
+            {/* Flat hairline items list */}
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800/70">
+              {cart.map((item) => {
+                const unitPrice = getDiscountedPrice(item.product);
+                const isNoteOpen = expandedNoteId === item.product.id || !!item.note;
 
-                  return (
-                    <div
-                      key={item.product.id}
-                      className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/70 dark:border-zinc-800 space-y-2"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex-1 min-w-0">
-                          <p className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                            {item.product.name}
-                          </p>
-                          <p className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                return (
+                  <div key={item.product.id} className="py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-sm text-slate-900 dark:text-zinc-100 truncate">
+                          {item.product.name}
+                        </p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="text-xs font-mono text-slate-500 dark:text-zinc-400">
                             ${(unitPrice * item.quantity).toFixed(2)}
-                            {item.quantity > 1 && (
-                              <span className="text-slate-400 dark:text-zinc-500 font-normal ml-1">
-                                (${unitPrice.toFixed(2)} c/u)
-                              </span>
-                            )}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.product.id, -1)}
-                            className="h-8 w-8 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 flex items-center justify-center"
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                          <span className="w-6 text-center font-black text-xs font-mono">
-                            {item.quantity}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => addToCart(item.product)}
-                            className="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeFromCart(item.product.id)}
-                            className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-500 flex items-center justify-center"
-                            title="Quitar"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {!isNoteOpen && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedNoteId(item.product.id)}
+                              className="text-[11px] text-slate-400 dark:text-zinc-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+                            >
+                              + Nota
+                            </button>
+                          )}
                         </div>
                       </div>
 
-                      {isNoteOpen ? (
-                        <Input
-                          placeholder="Ej: Sin cebolla, término medio, sin hielo..."
-                          value={item.note || ''}
-                          onChange={(e) => updateItemNote(item.product.id, e.target.value)}
-                          className="h-8 text-xs rounded-xl bg-white dark:bg-zinc-950"
-                        />
-                      ) : (
+                      {/* Clean pill stepper */}
+                      <div className="flex items-center gap-1 rounded-full bg-slate-100 dark:bg-zinc-900 border border-slate-200/70 dark:border-zinc-800 p-0.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => setExpandedNoteId(item.product.id)}
-                          className="text-[11px] font-bold text-slate-500 hover:text-emerald-600 flex items-center gap-1"
+                          onClick={() => updateQuantity(item.product.id, -1)}
+                          className="h-7 w-7 rounded-full flex items-center justify-center text-slate-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-800 transition-colors"
+                          aria-label="Restar"
                         >
-                          <MessageSquare className="h-3 w-3 shrink-0" />
-                          <span className="truncate">Agregar instrucción (sin cebolla, término, etc.)</span>
+                          <Minus className="h-3 w-3" />
                         </button>
-                      )}
+                        <span className="w-5 text-center font-bold text-xs font-mono text-slate-900 dark:text-white">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => addToCart(item.product)}
+                          className="h-7 w-7 rounded-full bg-emerald-600 text-white flex items-center justify-center hover:bg-emerald-500 transition-colors"
+                          aria-label="Sumar"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
 
-              <Separator />
-
-              {/* Fast Optional Info — zero required fields! */}
-              <div className="space-y-2.5">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-600 dark:text-zinc-300 flex items-center gap-1.5">
-                    <User className="h-3.5 w-3.5 text-emerald-500" />
-                    Tu nombre <span className="text-slate-400 font-normal">(opcional)</span>
-                  </label>
-                  <Input
-                    placeholder="Ej: Carlos, María..."
-                    value={personName}
-                    onChange={(e) => setPersonName(e.target.value)}
-                    className="h-9 sm:h-10 rounded-xl bg-slate-50 dark:bg-zinc-900 text-sm"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-600 dark:text-zinc-300 flex items-center gap-1.5">
-                    <ChefHat className="h-3.5 w-3.5 text-amber-500" />
-                    Nota para cocina o mesero{' '}
-                    <span className="text-slate-400 font-normal">(opcional)</span>
-                  </label>
-                  <Input
-                    placeholder="Ej: Traer bebidas primero, servilletas extra..."
-                    value={orderNotes}
-                    onChange={(e) => setOrderNotes(e.target.value)}
-                    className="h-9 sm:h-10 rounded-xl bg-slate-50 dark:bg-zinc-900 text-sm"
-                  />
-                </div>
-              </div>
-
-              {/* Totals */}
-              <div className="p-3 rounded-2xl bg-emerald-500/5 dark:bg-emerald-500/10 border border-emerald-500/20 space-y-1">
-                <div className="flex justify-between text-xs text-slate-500 dark:text-zinc-400">
-                  <span>Subtotal</span>
-                  <span className="font-mono">${cartSubtotal.toFixed(2)}</span>
-                </div>
-                {cartTax > 0.005 && (
-                  <div className="flex justify-between text-xs text-slate-500 dark:text-zinc-400">
-                    <span>ITBIS / Impuestos</span>
-                    <span className="font-mono">${cartTax.toFixed(2)}</span>
+                    {isNoteOpen && (
+                      <Input
+                        placeholder="Instrucción (ej. sin cebolla, sin hielo)..."
+                        value={item.note || ''}
+                        onChange={(e) => updateItemNote(item.product.id, e.target.value)}
+                        className="h-8 text-xs rounded-lg bg-slate-50 dark:bg-zinc-900 border-slate-200/70 dark:border-zinc-800"
+                      />
+                    )}
                   </div>
-                )}
-                <div className="flex justify-between text-base font-black text-slate-900 dark:text-white pt-1 border-t border-emerald-500/15">
-                  <span>Total</span>
-                  <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                    ${cartTotal.toFixed(2)}
-                  </span>
-                </div>
-                <p className="text-[11px] leading-snug text-slate-500 dark:text-zinc-400 pt-1">
-                  Tu pedido se cargará automáticamente a <strong>{tableName}</strong> y pagas al finalizar con tu mesero o en caja.
-                </p>
-              </div>
+                );
+              })}
+            </div>
+
+            {/* Minimalist Optional Inputs */}
+            <div className="pt-3 pb-2 space-y-2 border-t border-slate-100 dark:border-zinc-800/70">
+              <Input
+                placeholder="Tu nombre (opcional)"
+                value={personName}
+                onChange={(e) => setPersonName(e.target.value)}
+                className="h-9 rounded-xl bg-slate-50/80 dark:bg-zinc-900/70 border-slate-200/70 dark:border-zinc-800/80 text-xs"
+              />
+              <Input
+                placeholder="Nota para cocina o mesero (opcional)"
+                value={orderNotes}
+                onChange={(e) => setOrderNotes(e.target.value)}
+                className="h-9 rounded-xl bg-slate-50/80 dark:bg-zinc-900/70 border-slate-200/70 dark:border-zinc-800/80 text-xs"
+              />
             </div>
           </div>
 
-          {/* Footer CTA */}
-          <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-slate-200/70 dark:border-zinc-800 bg-slate-50/90 dark:bg-zinc-900/90 flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setShowCartDialog(false)}
-              className="h-11 rounded-xl text-xs font-bold px-3.5 shrink-0"
-            >
-              Volver
-            </Button>
+          {/* Clean Summary + Single Confident CTA */}
+          <div className="shrink-0 px-5 pt-3 pb-4 border-t border-slate-100 dark:border-zinc-800/80 bg-slate-50/50 dark:bg-zinc-900/40 space-y-3">
+            <div className="space-y-0.5">
+              {cartTax > 0.005 && (
+                <div className="flex justify-between text-[11px] text-slate-400 dark:text-zinc-500">
+                  <span>Subtotal ${cartSubtotal.toFixed(2)} · ITBIS ${cartTax.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm font-semibold text-slate-600 dark:text-zinc-400">Total</span>
+                <span className="text-lg font-black font-mono text-slate-900 dark:text-white">
+                  ${cartTotal.toFixed(2)}
+                </span>
+              </div>
+            </div>
+
             <Button
               type="button"
               onClick={handleSubmitOrder}
               disabled={createOrder.isPending || cart.length === 0 || !isStoreCurrentlyOpen}
-              className="flex-1 min-w-0 h-11 rounded-xl text-xs sm:text-sm font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 gap-1.5"
+              className="w-full h-11 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm gap-2"
             >
               {createOrder.isPending ? (
                 <>
                   <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
-                  <span className="truncate">Enviando...</span>
+                  <span>Enviando...</span>
                 </>
               ) : (
-                <>
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span className="truncate">Enviar a {tableName} • ${cartTotal.toFixed(2)}</span>
-                </>
+                <span>Enviar a {tableName} · ${cartTotal.toFixed(2)}</span>
               )}
             </Button>
           </div>
