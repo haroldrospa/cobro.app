@@ -1,24 +1,20 @@
 import React from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, ShoppingCart, Package, Users, FileText, BarChart, Settings, Menu, ChevronDown, LogOut, Store, User, Briefcase, Database, CloudUpload, X, Bike, ChefHat, Truck, Landmark, Sparkles, MessageSquarePlus, Smartphone } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Home, ShoppingCart, Package, Users, FileText, BarChart, Settings, Menu, ChevronDown, ChevronRight, LogOut, Store, User, Briefcase, Database, CloudUpload, X, Bike, ChefHat, Truck, Landmark, Sparkles, MessageSquarePlus, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { ClientReportDialog } from '@/components/ClientReportDialog';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { usePlatformAdmin } from '@/hooks/usePlatformAdmin';
-import { useTheme } from '@/components/ThemeProvider';
-import cobroLogoLight from '@/assets/cobro-logo-light.png';
-import cobroLogoDark from '@/assets/cobro-logo-dark.png';
 import { useQueryClient } from '@tanstack/react-query';
 import { offlineDB } from '@/lib/offlineDB';
 import { useSubscription } from '@/hooks/useSubscription';
-import { Badge } from '@/components/ui/badge';
 import { useBusinessType } from '@/hooks/useBusinessType';
 import { useCompanySettings } from '@/hooks/useCompanySettings';
 import { useUserStore } from '@/hooks/useUserStore';
-import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { SubscriptionWarningBanner } from '@/components/SubscriptionWarningBanner';
 import { QuickGuideDialog, triggerQuickGuide } from '@/components/guide/QuickGuideDialog';
 import { cn } from '@/lib/utils';
@@ -167,24 +163,39 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     ];
   }, [profile, hasKitchenDisplay, hasDelivery, hasDigitalServices, isPlatformAdmin]);
 
-  const { theme } = useTheme();
-  const [systemTheme, setSystemTheme] = React.useState<'dark' | 'light'>(
-    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  );
+  const navigationSections = React.useMemo(() => {
+    const byHref = new Map(navigation.map(item => [item.href, item]));
+    const pick = (hrefs: string[]) =>
+      hrefs.map(h => byHref.get(h)).filter((item): item is (typeof navigation)[number] => Boolean(item));
 
-  React.useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const listener = (e: MediaQueryListEvent) => setSystemTheme(e.matches ? 'dark' : 'light');
+    const groups = [
+      {
+        title: 'Operaciones',
+        items: pick(['/pos', '/dashboard', '/delivery', '/kitchen', '/servicios-digitales']),
+      },
+      {
+        title: 'Gestión',
+        items: pick(['/products', '/customers', '/suppliers']),
+      },
+      {
+        title: 'Finanzas',
+        items: pick(['/invoices', '/reports', '/accounting', '/banco']),
+      },
+      {
+        title: 'Administración',
+        items: pick(['/employees', '/payroll', '/subscription', '/settings', '/admin/super-panel']),
+      },
+    ].filter(g => g.items.length > 0);
 
-    // Initial check
-    setSystemTheme(media.matches ? 'dark' : 'light');
+    // Fallback: si queda algún ítem sin agrupar, añadirlo al final
+    const groupedHrefs = new Set(groups.flatMap(g => g.items.map(i => i.href)));
+    const remaining = navigation.filter(item => !groupedHrefs.has(item.href));
+    if (remaining.length > 0) {
+      groups.push({ title: 'Navegación', items: remaining });
+    }
 
-    media.addEventListener('change', listener);
-    return () => media.removeEventListener('change', listener);
-  }, []); // Run once on mount to set up listener
-
-  const effectiveTheme = theme === 'system' ? systemTheme : theme;
-  const logoSrc = effectiveTheme === 'dark' ? cobroLogoDark : cobroLogoLight;
+    return groups;
+  }, [navigation]);
 
   // Redirect unauthorized users
   React.useEffect(() => {
@@ -353,53 +364,130 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         )}
 
         <div className="flex items-center justify-between px-3 sm:px-4 py-2 sm:py-2.5 h-13 sm:h-16">
-          {/* Left: Page Title / Navigation Menu (Desktop only, hidden on mobile) */}
+          {/* Left: Menú lateral deslizante (igual que en el POS) para móvil y escritorio */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="hidden md:flex items-center">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="flex items-center gap-2 px-2.5 sm:px-3 h-10 hover:bg-muted/70 rounded-xl cursor-pointer">
-                    <Menu className="h-4 w-4 shrink-0" />
-                    <span className="font-bold text-sm truncate max-w-[140px] sm:max-w-none">{getCurrentPageName()}</span>
-                    <ChevronDown className="h-3.5 w-3.5 opacity-60 shrink-0" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56 bg-popover max-h-[80vh] overflow-y-auto rounded-xl shadow-xl p-1.5 z-50">
-                  {navigation.map(item => {
-                    const Icon = item.icon;
-                    return (
-                      <DropdownMenuItem
-                        key={item.name}
-                        onSelect={() => navigate(item.href)}
-                        onClick={() => navigate(item.href)}
-                        onMouseEnter={() => handlePrefetch(item.href)}
-                        className={`flex items-center gap-2.5 px-3 py-2 text-xs font-semibold cursor-pointer rounded-lg hover:bg-accent hover:text-accent-foreground ${location.pathname === item.href ? 'bg-primary/10 text-primary font-bold' : ''
-                          }`}
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Abrir menú"
+                  className="h-9 w-9 shrink-0 rounded-xl border-border/70 hover:bg-muted/70 cursor-pointer"
+                >
+                  <Menu className="h-4.5 w-4.5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent
+                side="left"
+                hideCloseButton
+                className="w-[84vw] max-w-[320px] sm:w-[320px] h-[100dvh] p-0 flex flex-col gap-0 overflow-hidden bg-background border-r border-border/60 dark:border-white/[0.08] shadow-2xl"
+              >
+                {/* Cabecera fija con negocio y usuario */}
+                <div className="shrink-0 pt-[max(1.125rem,env(safe-area-inset-top))] pl-[max(1.125rem,env(safe-area-inset-left))] pr-4 pb-3.5 mobile-landscape:pt-[max(0.625rem,env(safe-area-inset-top))] mobile-landscape:pb-2.5 border-b border-border/50 dark:border-white/[0.07] bg-muted/20 dark:bg-white/[0.015]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0">
+                        <Store className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400" />
+                      </div>
+                      <div className="flex flex-col min-w-0">
+                        <SheetTitle className="text-[15px] font-bold leading-tight text-foreground truncate">
+                          {companyName || 'Menú'}
+                        </SheetTitle>
+                        <SheetDescription className="sr-only">
+                          Menú de navegación principal
+                        </SheetDescription>
+                        {(profile?.full_name || profile?.email) && (
+                          <span className="text-[11.5px] text-muted-foreground truncate mt-0.5">
+                            {profile.full_name || profile.email}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <SheetClose asChild>
+                      <button
+                        type="button"
+                        aria-label="Cerrar menú"
+                        className="h-8 w-8 rounded-full bg-muted/70 hover:bg-muted dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-muted-foreground hover:text-foreground flex items-center justify-center transition-all active:scale-95 shrink-0"
                       >
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span>{item.name}</span>
-                      </DropdownMenuItem>
-                    );
-                  })}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onSelect={handleLogout}
-                    className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive rounded-lg"
-                  >
-                    <LogOut className="h-4 w-4 shrink-0" />
-                    <span>Cerrar Sesión</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+                        <X className="h-4 w-4" />
+                      </button>
+                    </SheetClose>
+                  </div>
+                </div>
 
-            {/* En móvil: mostrar el nombre del negocio de forma limpia y directa */}
-            {companyName && (
-              <div className="flex md:hidden items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold text-xs truncate max-w-[200px]">
-                <Store className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                <span className="truncate">{companyName}</span>
-              </div>
-            )}
+                {/* Cuerpo desplazable de arriba a abajo, organizado por secciones */}
+                <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-3.5 pl-[max(0.875rem,env(safe-area-inset-left))] pr-3.5 flex flex-col gap-4 mobile-landscape:py-2.5 mobile-landscape:gap-3">
+                  {navigationSections.map(section => (
+                    <section key={section.title} className="flex flex-col gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground/75 px-2">
+                        {section.title}
+                      </span>
+                      <div className="flex flex-col gap-1">
+                        {section.items.map(item => {
+                          const Icon = item.icon;
+                          const isActive = location.pathname === item.href;
+                          return (
+                            <SheetClose asChild key={item.href}>
+                              <button
+                                type="button"
+                                onClick={() => navigate(item.href)}
+                                onMouseEnter={() => handlePrefetch(item.href)}
+                                className={cn(
+                                  "w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-xl flex items-center gap-3 border transition-all active:scale-[0.985] group text-left select-none",
+                                  isActive
+                                    ? "bg-emerald-500/[0.10] border-emerald-500/25 text-emerald-700 dark:text-emerald-300"
+                                    : "border-transparent hover:border-border/60 dark:hover:border-white/[0.08] bg-transparent hover:bg-muted/60 dark:hover:bg-white/[0.05] text-foreground"
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    "h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 transition-colors",
+                                    isActive
+                                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+                                      : "bg-muted/70 dark:bg-white/[0.05] border-border/50 dark:border-white/[0.06] text-muted-foreground group-hover:bg-emerald-500/10 group-hover:border-emerald-500/25 group-hover:text-emerald-600 dark:group-hover:text-emerald-400"
+                                  )}
+                                >
+                                  <Icon className="h-4 w-4" />
+                                </span>
+                                <span className={cn("text-[13.5px] truncate flex-1", isActive ? "font-bold" : "font-semibold")}>
+                                  {item.name}
+                                </span>
+                                <ChevronRight
+                                  className={cn(
+                                    "h-4 w-4 shrink-0 transition-all group-hover:translate-x-0.5",
+                                    isActive
+                                      ? "text-emerald-600/70 dark:text-emerald-400/70"
+                                      : "text-muted-foreground/40 group-hover:text-muted-foreground"
+                                  )}
+                                />
+                              </button>
+                            </SheetClose>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+
+                {/* Pie fijo al borde inferior de la pantalla */}
+                <div className="shrink-0 mt-auto p-3.5 pl-[max(0.875rem,env(safe-area-inset-left))] pb-[max(1rem,env(safe-area-inset-bottom))] mobile-landscape:py-2 border-t border-border/50 dark:border-white/[0.07] bg-muted/15 dark:bg-white/[0.015]">
+                  <SheetClose asChild>
+                    <Button
+                      onClick={handleLogout}
+                      variant="ghost"
+                      className="w-full h-11 mobile-landscape:h-9 bg-red-500/10 hover:bg-red-500/15 text-red-500 dark:text-red-400 font-semibold rounded-xl border border-red-500/20 transition-colors text-sm flex items-center justify-center gap-2 active:scale-[0.98]"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Cerrar Sesión
+                    </Button>
+                  </SheetClose>
+                </div>
+              </SheetContent>
+            </Sheet>
+
+            <span className="font-bold text-sm sm:text-base text-foreground truncate max-w-[180px] sm:max-w-[260px]">
+              {getCurrentPageName()}
+            </span>
           </div>
 
           {/* Right Side: Store Badge & User / Profile Actions */}
@@ -522,13 +610,10 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
       {/* Contenedor de scroll dedicado para el contenido principal */}
       <div ref={scrollContainerRef} className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden">
-        <main className="p-4 sm:p-6 lg:p-8 2xl:px-10 w-full max-w-[1920px] mx-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6 lg:pb-8">
+        <main className="p-4 sm:p-6 lg:p-8 2xl:px-10 w-full max-w-[1920px] mx-auto pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 lg:pb-8">
           {children}
         </main>
       </div>
-
-      {/* Barra de navegación inferior para móviles */}
-      <MobileBottomNav />
 
       {/* Guía Rápida Minimalista */}
       <QuickGuideDialog />
