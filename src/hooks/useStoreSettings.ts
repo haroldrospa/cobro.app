@@ -397,7 +397,7 @@ export const useStoreSettings = () => {
     const uiKeys = [
       'pos_view_mode', 'pos_layout_mode', 'pos_layout_grid_cols',
       'invoice_font_size', 'show_barcode', 'logo_width', 'business_hours',
-      'use_delivery', 'use_kitchen', 'kitchen_sound_type', 'kitchen_sound_volume', 'shop_type',
+      'use_delivery', 'use_kitchen', 'use_digital_services', 'kitchen_sound_type', 'kitchen_sound_volume', 'shop_type',
       'meta_whatsapp_enabled', 'meta_whatsapp_phone_number_id', 'meta_whatsapp_access_token',
       'bank_accounts',
       'pedidosya_enabled', 'pedidosya_store_id', 'pedidosya_client_id', 'pedidosya_client_secret', 'pedidosya_webhook_secret', 'pedidosya_auto_accept',

@@ -307,6 +307,7 @@ const Settings = () => {
     storeSettings?.use_delivery,
     storeSettings?.use_kitchen,
     storeSettings?.use_digital_services,
+    storeSettings?.apply_legal_tip_default,
     storeSettings?.show_barcode // NEW: Watch for changes
   ]);
 
@@ -512,6 +513,7 @@ const Settings = () => {
     useDelivery: boolean;
     useKitchen: boolean;
     useDigitalServices: boolean;
+    applyLegalTipDefault: boolean;
   }
 
   const [savedSnapshot, setSavedSnapshot] = useState<SettingsSnapshot | null>(null);
@@ -519,20 +521,23 @@ const Settings = () => {
 
   useEffect(() => {
     if (!companySettingsLoading && !loadingSettings && !isSnapshotReady) {
-      setSavedSnapshot({
-        companyInfo: { ...companyInfo },
-        invoiceSettings: { ...invoiceSettings },
-        systemSettings: { ...systemSettings },
-        paymentMethods: [...paymentMethods],
-        printSettings: { ...printSettings },
-        kitchenSettings: { ...kitchenSettings },
-        shopType,
-        useDelivery: storeSettings ? storeSettings.use_delivery !== false : true,
-        useKitchen: storeSettings ? storeSettings.use_kitchen === true : false,
-        useDigitalServices: storeSettings ? storeSettings.use_digital_services !== false : true,
-        applyLegalTipDefault: storeSettings ? storeSettings.apply_legal_tip_default === true : false,
-      });
-      setIsSnapshotReady(true);
+      const timer = setTimeout(() => {
+        setSavedSnapshot({
+          companyInfo: { ...companyInfo },
+          invoiceSettings: { ...invoiceSettings },
+          systemSettings: { ...systemSettings },
+          paymentMethods: [...paymentMethods],
+          printSettings: { ...printSettings },
+          kitchenSettings: { ...kitchenSettings },
+          shopType,
+          useDelivery,
+          useKitchen,
+          useDigitalServices,
+          applyLegalTipDefault,
+        });
+        setIsSnapshotReady(true);
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [
     companySettingsLoading,
@@ -547,6 +552,10 @@ const Settings = () => {
     printSettings,
     kitchenSettings,
     shopType,
+    useDelivery,
+    useKitchen,
+    useDigitalServices,
+    applyLegalTipDefault,
   ]);
 
   const isCompanyDirty = useMemo(() => {
@@ -787,6 +796,8 @@ const Settings = () => {
         shopType,
         useDelivery,
         useKitchen,
+        useDigitalServices,
+        applyLegalTipDefault,
       });
 
       toast({
@@ -929,6 +940,7 @@ const Settings = () => {
           shop_type: shopType,
           use_delivery: useDelivery,
           use_kitchen: useKitchen,
+          use_digital_services: useDigitalServices,
           apply_legal_tip_default: applyLegalTipDefault,
         } as any);
       } else if (section === 'cocina') {
@@ -949,7 +961,7 @@ const Settings = () => {
         if (section === 'pagos') return { ...prev, paymentMethods: [...paymentMethods] };
         if (section === 'impresion') return { ...prev, printSettings: { ...printSettings } };
         if (section === 'sistema') return { ...prev, systemSettings: { ...systemSettings } };
-        if (section === 'tienda') return { ...prev, shopType, useDelivery, useKitchen };
+        if (section === 'tienda') return { ...prev, shopType, useDelivery, useKitchen, useDigitalServices, applyLegalTipDefault };
         if (section === 'cocina') return { ...prev, kitchenSettings: { ...kitchenSettings }, useKitchen };
         return prev;
       });
