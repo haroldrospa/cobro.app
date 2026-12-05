@@ -29,7 +29,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { useTheme } from '@/components/ThemeProvider';
 import { useStoreBySlug, useStoreByStoreCode } from '@/hooks/useStore';
@@ -1011,29 +1010,30 @@ const MesaOrder: React.FC = () => {
 
       {/* 1-Step Order Review & Send Dialog */}
       <Dialog open={showCartDialog} onOpenChange={setShowCartDialog}>
-        <DialogContent className="w-[95vw] sm:max-w-lg max-h-[90vh] flex flex-col p-0 gap-0 rounded-3xl overflow-hidden bg-white dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 shadow-2xl">
-          <DialogHeader className="px-5 py-4 border-b border-slate-100 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/60">
-            <div className="flex items-center justify-between pr-6">
-              <div className="flex items-center gap-2.5">
-                <div className="h-10 w-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                  <Utensils className="h-5 w-5" />
-                </div>
-                <div className="text-left">
-                  <DialogTitle className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-                    Confirmar Pedido
-                  </DialogTitle>
-                  <p className="text-xs font-bold text-amber-600 dark:text-amber-400">
-                    Mesa asignada: {tableName}{zoneName ? ` • ${zoneName}` : ''}
-                  </p>
-                </div>
+        <DialogContent
+          centerVertically
+          className="w-[calc(100%-1rem)] sm:max-w-lg max-h-[calc(var(--visual-viewport-height,100dvh)-1.25rem)] sm:max-h-[88dvh] flex flex-col p-0 gap-0 rounded-2xl sm:rounded-3xl overflow-hidden bg-white dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 shadow-2xl"
+        >
+          <DialogHeader className="shrink-0 px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/60 text-left">
+            <div className="flex items-center gap-2.5 pr-8">
+              <div className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Utensils className="h-4 w-4" />
+              </div>
+              <div className="text-left min-w-0">
+                <DialogTitle className="text-base font-black text-slate-900 dark:text-white leading-tight">
+                  Confirmar Pedido
+                </DialogTitle>
+                <p className="text-xs font-bold text-amber-600 dark:text-amber-400 truncate mt-0.5">
+                  Mesa asignada: {tableName}{zoneName ? ` • ${zoneName}` : ''}
+                </p>
               </div>
             </div>
           </DialogHeader>
 
-          <ScrollArea className="flex-1 min-h-0 px-5 py-4">
-            <div className="space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5">
+            <div className="space-y-3.5">
               {/* Items list */}
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {cart.map((item) => {
                   const unitPrice = getDiscountedPrice(item.product);
                   const isNoteOpen = expandedNoteId === item.product.id || !!item.note;
@@ -1043,7 +1043,7 @@ const MesaOrder: React.FC = () => {
                       key={item.product.id}
                       className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/70 dark:border-zinc-800 space-y-2"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2.5">
                         <div className="flex-1 min-w-0">
                           <p className="font-bold text-sm text-slate-900 dark:text-white truncate">
                             {item.product.name}
@@ -1066,7 +1066,7 @@ const MesaOrder: React.FC = () => {
                           >
                             <Minus className="h-3.5 w-3.5" />
                           </button>
-                          <span className="w-7 text-center font-black text-xs font-mono">
+                          <span className="w-6 text-center font-black text-xs font-mono">
                             {item.quantity}
                           </span>
                           <button
@@ -1100,8 +1100,8 @@ const MesaOrder: React.FC = () => {
                           onClick={() => setExpandedNoteId(item.product.id)}
                           className="text-[11px] font-bold text-slate-500 hover:text-emerald-600 flex items-center gap-1"
                         >
-                          <MessageSquare className="h-3 w-3" />
-                          Agregar instrucción (sin cebolla, término, etc.)
+                          <MessageSquare className="h-3 w-3 shrink-0" />
+                          <span className="truncate">Agregar instrucción (sin cebolla, término, etc.)</span>
                         </button>
                       )}
                     </div>
@@ -1112,7 +1112,7 @@ const MesaOrder: React.FC = () => {
               <Separator />
 
               {/* Fast Optional Info — zero required fields! */}
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-600 dark:text-zinc-300 flex items-center gap-1.5">
                     <User className="h-3.5 w-3.5 text-emerald-500" />
@@ -1122,7 +1122,7 @@ const MesaOrder: React.FC = () => {
                     placeholder="Ej: Carlos, María..."
                     value={personName}
                     onChange={(e) => setPersonName(e.target.value)}
-                    className="h-10 rounded-xl bg-slate-50 dark:bg-zinc-900 text-sm"
+                    className="h-9 sm:h-10 rounded-xl bg-slate-50 dark:bg-zinc-900 text-sm"
                   />
                 </div>
 
@@ -1136,13 +1136,13 @@ const MesaOrder: React.FC = () => {
                     placeholder="Ej: Traer bebidas primero, servilletas extra..."
                     value={orderNotes}
                     onChange={(e) => setOrderNotes(e.target.value)}
-                    className="h-10 rounded-xl bg-slate-50 dark:bg-zinc-900 text-sm"
+                    className="h-9 sm:h-10 rounded-xl bg-slate-50 dark:bg-zinc-900 text-sm"
                   />
                 </div>
               </div>
 
               {/* Totals */}
-              <div className="p-3.5 rounded-2xl bg-emerald-500/5 dark:bg-emerald-500/10 border border-emerald-500/20 space-y-1.5">
+              <div className="p-3 rounded-2xl bg-emerald-500/5 dark:bg-emerald-500/10 border border-emerald-500/20 space-y-1">
                 <div className="flex justify-between text-xs text-slate-500 dark:text-zinc-400">
                   <span>Subtotal</span>
                   <span className="font-mono">${cartSubtotal.toFixed(2)}</span>
@@ -1159,38 +1159,38 @@ const MesaOrder: React.FC = () => {
                     ${cartTotal.toFixed(2)}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-zinc-400 pt-1">
+                <p className="text-[11px] leading-snug text-slate-500 dark:text-zinc-400 pt-1">
                   Tu pedido se cargará automáticamente a <strong>{tableName}</strong> y pagas al finalizar con tu mesero o en caja.
                 </p>
               </div>
             </div>
-          </ScrollArea>
+          </div>
 
           {/* Footer CTA */}
-          <div className="p-4 border-t border-slate-200/70 dark:border-zinc-800 bg-slate-50/80 dark:bg-zinc-900/80 flex flex-col-reverse sm:flex-row gap-2">
+          <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-slate-200/70 dark:border-zinc-800 bg-slate-50/90 dark:bg-zinc-900/90 flex items-center gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => setShowCartDialog(false)}
-              className="w-full sm:w-auto h-11 sm:h-12 rounded-xl text-xs font-bold px-4"
+              className="h-11 rounded-xl text-xs font-bold px-3.5 shrink-0"
             >
-              Seguir viendo
+              Volver
             </Button>
             <Button
               type="button"
               onClick={handleSubmitOrder}
               disabled={createOrder.isPending || cart.length === 0 || !isStoreCurrentlyOpen}
-              className="w-full sm:flex-1 h-12 rounded-xl text-sm font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 gap-2"
+              className="flex-1 min-w-0 h-11 rounded-xl text-xs sm:text-sm font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 gap-1.5"
             >
               {createOrder.isPending ? (
                 <>
-                  <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  Enviando...
+                  <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
+                  <span className="truncate">Enviando...</span>
                 </>
               ) : (
                 <>
-                  <CheckCircle2 className="h-4 w-4" />
-                  Enviar a {tableName} • ${cartTotal.toFixed(2)}
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Enviar a {tableName} • ${cartTotal.toFixed(2)}</span>
                 </>
               )}
             </Button>
@@ -1205,7 +1205,10 @@ const MesaOrder: React.FC = () => {
           if (!open) setConfirmedOrder(null);
         }}
       >
-        <DialogContent className="w-[92vw] sm:max-w-md rounded-3xl p-6 text-center bg-white dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 shadow-2xl">
+        <DialogContent
+          centerVertically
+          className="w-[calc(100%-1.25rem)] sm:max-w-md max-h-[calc(var(--visual-viewport-height,100dvh)-1.5rem)] rounded-2xl sm:rounded-3xl p-5 sm:p-6 text-center bg-white dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 shadow-2xl overflow-y-auto overscroll-contain"
+        >
           <div className="flex flex-col items-center gap-4">
             <div className="h-16 w-16 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center ring-8 ring-emerald-500/5">
               <CheckCircle2 className="h-10 w-10" />
@@ -1279,15 +1282,18 @@ const MesaOrder: React.FC = () => {
 
       {/* Session Orders History Dialog */}
       <Dialog open={showOrdersDialog} onOpenChange={setShowOrdersDialog}>
-        <DialogContent className="w-[94vw] sm:max-w-md rounded-3xl p-0 overflow-hidden bg-white dark:bg-zinc-950">
-          <DialogHeader className="px-5 py-4 border-b border-slate-100 dark:border-zinc-800">
-            <DialogTitle className="text-base font-black flex items-center gap-2">
-              <Receipt className="h-4 w-4 text-emerald-500" />
-              Pedidos enviados desde {tableName}
+        <DialogContent
+          centerVertically
+          className="w-[calc(100%-1.25rem)] sm:max-w-md max-h-[calc(var(--visual-viewport-height,100dvh)-1.5rem)] sm:max-h-[85dvh] flex flex-col gap-0 rounded-2xl sm:rounded-3xl p-0 overflow-hidden bg-white dark:bg-zinc-950"
+        >
+          <DialogHeader className="shrink-0 px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-zinc-800 text-left">
+            <DialogTitle className="text-base font-black flex items-center gap-2 pr-8">
+              <Receipt className="h-4 w-4 text-emerald-500 shrink-0" />
+              <span className="truncate">Pedidos enviados desde {tableName}</span>
             </DialogTitle>
           </DialogHeader>
 
-          <ScrollArea className="max-h-[60vh] px-5 py-4">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5">
             <div className="space-y-3">
               {sessionOrders.map((ord) => (
                 <div
@@ -1303,11 +1309,11 @@ const MesaOrder: React.FC = () => {
                   </div>
                   <div className="space-y-1 text-xs">
                     {ord.items.map((it, idx) => (
-                      <div key={idx} className="flex justify-between">
-                        <span>
+                      <div key={idx} className="flex justify-between gap-2">
+                        <span className="min-w-0">
                           <strong>{it.quantity}x</strong> {it.name}
                         </span>
-                        <span className="font-mono text-slate-500">${it.total.toFixed(2)}</span>
+                        <span className="font-mono text-slate-500 shrink-0">${it.total.toFixed(2)}</span>
                       </div>
                     ))}
                   </div>
@@ -1318,9 +1324,9 @@ const MesaOrder: React.FC = () => {
                 </div>
               ))}
             </div>
-          </ScrollArea>
+          </div>
 
-          <div className="px-5 py-3.5 border-t border-slate-100 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/70 flex items-center justify-between">
+          <div className="shrink-0 px-4 sm:px-5 py-3.5 border-t border-slate-100 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/70 flex items-center justify-between">
             <div>
               <p className="text-[11px] text-slate-500">Acumulado en esta sesión</p>
               <p className="text-base font-black font-mono text-emerald-600 dark:text-emerald-400">

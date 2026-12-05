@@ -8,7 +8,6 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import {
   QrCode,
@@ -455,9 +454,12 @@ export const TableQRDialog: React.FC<TableQRDialogProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-[96vw] sm:max-w-4xl w-full p-0 overflow-hidden bg-background border-border rounded-2xl shadow-2xl flex flex-col max-h-[92vh]">
+      <DialogContent
+        centerVertically
+        className="w-[calc(100%-1rem)] sm:max-w-4xl max-h-[calc(var(--visual-viewport-height,100dvh)-1.25rem)] sm:max-h-[90dvh] p-0 gap-0 overflow-hidden bg-background border-border rounded-2xl shadow-2xl flex flex-col"
+      >
         {/* Header */}
-        <DialogHeader className="p-4 sm:p-5 border-b border-border/60 bg-gradient-to-r from-emerald-500/10 via-amber-500/5 to-transparent flex flex-row items-center justify-between gap-3">
+        <DialogHeader className="shrink-0 p-4 sm:p-5 border-b border-border/60 bg-gradient-to-r from-emerald-500/10 via-amber-500/5 to-transparent flex flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-3 text-left min-w-0">
             <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
               <QrCode className="h-5 w-5" />
@@ -518,7 +520,7 @@ export const TableQRDialog: React.FC<TableQRDialogProps> = ({
                 </div>
 
                 {/* Zone Pills */}
-                <div className="flex items-center gap-1 overflow-x-auto pb-0.5 scrollbar-none">
+                <div className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setSelectedSectionId('all')}
@@ -549,7 +551,7 @@ export const TableQRDialog: React.FC<TableQRDialogProps> = ({
                 </div>
               </div>
 
-              <ScrollArea className="flex-1 p-2.5">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5">
                 {filteredTables.length === 0 ? (
                   <div className="py-8 text-center text-xs text-muted-foreground">
                     No hay mesas que coincidan con tu búsqueda.
@@ -592,7 +594,7 @@ export const TableQRDialog: React.FC<TableQRDialogProps> = ({
                     })}
                   </div>
                 )}
-              </ScrollArea>
+              </div>
             </div>
 
             {/* Right Pane: Selected Table QR & Tablet Link */}
