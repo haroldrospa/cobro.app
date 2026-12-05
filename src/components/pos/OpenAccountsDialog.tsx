@@ -71,8 +71,14 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
   const { data: userStore } = useUserStore();
-  const { isServices } = useBusinessType();
+  const { isServices, isRestaurant } = useBusinessType();
   const { companyInfo, printSettings } = usePrintSettings();
+
+  React.useEffect(() => {
+    if (!isRestaurant && activeMainTab === 'tables') {
+      setActiveMainTab('orders');
+    }
+  }, [isRestaurant, activeMainTab]);
 
   // ─── Merge mode state ───
   const [mergeMode, setMergeMode] = useState(false);
@@ -121,7 +127,7 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
     queryFn: async () => {
       if (!userStore?.id) return [];
 
-      const { data, error } = await supabase
+      let query = supabase
         .from('open_orders')
         .select(`
           *,
@@ -139,9 +145,16 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
           )
         `)
         .eq('store_id', userStore.id)
-        .or('source.eq.pos,and(source.eq.web,notes.ilike.%[MESA:%)')
         .eq('payment_status', 'pending')
-        .neq('order_status', 'cancelled')
+        .neq('order_status', 'cancelled');
+
+      if (isRestaurant) {
+        query = query.or('source.eq.pos,and(source.eq.web,notes.ilike.%[MESA:%)');
+      } else {
+        query = query.eq('source', 'pos');
+      }
+
+      const { data, error } = await query
         .order('created_at', { ascending: false })
         .limit(80);
 
@@ -752,7 +765,7 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
                 </span>
               )}
 
-              {isTableQrOrder(order.notes) && (
+              {isRestaurant && isTableQrOrder(order.notes) && (
                 <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
                   {isTableTabletOrder(order.notes) ? (
                     <>
@@ -1137,7 +1150,7 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
                     </span>
                   </button>
 
-                  {!isServices && (
+                  {isRestaurant && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1962,8 +1975,8 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
         />
       )}
 
-      {/* ─── Códigos QR y Tablets de Mesas Modal ─── */}
-      {qrDialogTable.open && (
+      {/* ─── Códigos QR y Tablets de Mesas Modal (solo restaurante) ─── */}
+      {isRestaurant && qrDialogTable.open && (
         <TableQRDialog
           isOpen={qrDialogTable.open}
           onClose={() => setQrDialogTable({ open: false })}

@@ -18,6 +18,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { formatDistanceToNowSafe } from '@/lib/dateUtils';
 import { useTableConfig } from '@/hooks/useTableConfig';
+import { useBusinessType } from '@/hooks/useBusinessType';
 import { TableConfigDialog } from './TableConfigDialog';
 import { TableQRDialog } from './TableQRDialog';
 
@@ -53,6 +54,7 @@ export const TableSelectorDialog: React.FC<TableSelectorDialogProps> = ({
   initialPersonName = '',
 }) => {
   const { sections } = useTableConfig();
+  const { isRestaurant } = useBusinessType();
   const [showConfigDialog, setShowConfigDialog] = useState(false);
   const [showQRDialog, setShowQRDialog] = useState(false);
   const [customTable, setCustomTable] = useState('');
@@ -127,17 +129,19 @@ export const TableSelectorDialog: React.FC<TableSelectorDialogProps> = ({
           </DialogHeader>
 
           <div className="flex items-center gap-1.5 shrink-0 mr-6">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setShowQRDialog(true)}
-              className="h-8 text-xs font-bold gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-xl shrink-0"
-              title="Códigos QR y Tablets de Mesas"
-            >
-              <QrCode className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">QR Mesas</span>
-            </Button>
+            {isRestaurant && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowQRDialog(true)}
+                className="h-8 text-xs font-bold gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-xl shrink-0"
+                title="Códigos QR y Tablets de Mesas"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">QR Mesas</span>
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -376,7 +380,7 @@ export const TableSelectorDialog: React.FC<TableSelectorDialogProps> = ({
         />
       )}
 
-      {showQRDialog && (
+      {isRestaurant && showQRDialog && (
         <TableQRDialog
           isOpen={showQRDialog}
           onClose={() => setShowQRDialog(false)}

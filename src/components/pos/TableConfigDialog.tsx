@@ -33,6 +33,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import { useTableConfig } from '@/hooks/useTableConfig';
+import { useBusinessType } from '@/hooks/useBusinessType';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { TableQRDialog } from './TableQRDialog';
@@ -55,6 +56,7 @@ export const TableConfigDialog: React.FC<TableConfigDialogProps> = ({ isOpen, on
   } = useTableConfig();
 
   const { toast } = useToast();
+  const { isRestaurant } = useBusinessType();
 
   const [activeSectionId, setActiveSectionId] = useState<string>(sections[0]?.id || 'salon');
   const [newSectionName, setNewSectionName] = useState('');
@@ -190,23 +192,25 @@ export const TableConfigDialog: React.FC<TableConfigDialogProps> = ({ isOpen, on
                 </DialogDescription>
               </div>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                setQrDialogState({
-                  open: true,
-                  tableName: null,
-                  sectionId: currentSection?.id || null,
-                })
-              }
-              className="h-8 text-xs font-bold gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-xl shrink-0 mr-6"
-              title="Ver e imprimir códigos QR únicos por mesa"
-            >
-              <QrCode className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Códigos QR</span>
-            </Button>
+            {isRestaurant && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setQrDialogState({
+                    open: true,
+                    tableName: null,
+                    sectionId: currentSection?.id || null,
+                  })
+                }
+                className="h-8 text-xs font-bold gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-xl shrink-0 mr-6"
+                title="Ver e imprimir códigos QR únicos por mesa"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Códigos QR</span>
+              </Button>
+            )}
           </DialogHeader>
 
           {/* Body */}
@@ -446,20 +450,22 @@ export const TableConfigDialog: React.FC<TableConfigDialogProps> = ({ isOpen, on
                               {table}
                             </span>
                             <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100 transition-opacity">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setQrDialogState({
-                                    open: true,
-                                    tableName: table,
-                                    sectionId: currentSection.id,
-                                  })
-                                }
-                                className="p-1 hover:text-emerald-600 rounded transition-colors text-muted-foreground"
-                                title={`Código QR y Tablet de ${table}`}
-                              >
-                                <QrCode className="h-3.5 w-3.5" />
-                              </button>
+                              {isRestaurant && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setQrDialogState({
+                                      open: true,
+                                      tableName: table,
+                                      sectionId: currentSection.id,
+                                    })
+                                  }
+                                  className="p-1 hover:text-emerald-600 rounded transition-colors text-muted-foreground"
+                                  title={`Código QR y Tablet de ${table}`}
+                                >
+                                  <QrCode className="h-3.5 w-3.5" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setEditingTable({ oldName: table, newName: table })}
@@ -555,7 +561,7 @@ export const TableConfigDialog: React.FC<TableConfigDialogProps> = ({ isOpen, on
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {qrDialogState.open && (
+      {isRestaurant && qrDialogState.open && (
         <TableQRDialog
           isOpen={qrDialogState.open}
           onClose={() => setQrDialogState({ open: false })}

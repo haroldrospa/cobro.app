@@ -2671,13 +2671,18 @@ const POSContent: React.FC = () => {
     queryKey: ['pos-open-orders', userStore?.id],
     queryFn: async () => {
       if (!userStore?.id) return [];
-      const { data } = await supabase
+      let query = supabase
         .from('open_orders')
         .select('id, order_number, order_status')
         .eq('store_id', userStore.id)
-        .or('source.eq.pos,and(source.eq.web,notes.ilike.%[MESA:%)')
         .eq('payment_status', 'pending')
         .neq('order_status', 'cancelled');
+      if (isRestaurant) {
+        query = query.or('source.eq.pos,and(source.eq.web,notes.ilike.%[MESA:%)');
+      } else {
+        query = query.eq('source', 'pos');
+      }
+      const { data } = await query;
       return data || [];
     },
     enabled: !!userStore?.id,

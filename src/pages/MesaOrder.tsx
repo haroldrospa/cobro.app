@@ -40,6 +40,7 @@ import { Product } from '@/hooks/useProducts';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { formatTableCustomerName, buildTableOrderNotes } from '@/utils/tableUtils';
+import { isRestaurantShopType } from '@/hooks/useBusinessType';
 
 interface TableCartItem {
   product: Product;
@@ -117,6 +118,7 @@ const MesaOrder: React.FC = () => {
   const storeSettings = Array.isArray(store?.store_settings)
     ? store?.store_settings?.[0]
     : store?.store_settings;
+  const isRestaurantStore = isRestaurantShopType((storeSettings as any)?.shop_type);
   const companySettingsRaw = store?.company_settings;
   const companySettings = (Array.isArray(companySettingsRaw)
     ? companySettingsRaw[0]
@@ -540,6 +542,28 @@ const MesaOrder: React.FC = () => {
         <Link to="/buscar-tienda">
           <Button variant="outline" className="rounded-xl text-xs font-bold">
             Buscar negocio
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  // Only available for restaurant-type businesses
+  if (!isRestaurantStore) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-zinc-950 p-6 text-center">
+        <div className="h-16 w-16 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
+          <Store className="h-8 w-8" />
+        </div>
+        <h1 className="text-xl font-black text-slate-900 dark:text-white mb-1">
+          Pedidos en mesa no disponibles
+        </h1>
+        <p className="text-xs text-slate-500 dark:text-zinc-400 max-w-xs mb-5">
+          <strong>{storeName}</strong> no opera en modalidad de restaurante con mesas, pero puedes visitar su tienda online.
+        </p>
+        <Link to={`/tienda/${encodeURIComponent(store.slug || store.store_code || slug || '')}`}>
+          <Button className="rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white">
+            Ir a la tienda online
           </Button>
         </Link>
       </div>

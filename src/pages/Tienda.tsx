@@ -37,6 +37,7 @@ import { ShopperProfileDialog } from '@/components/store/ShopperProfileDialog';
 import { supabase } from '@/integrations/supabase/client';
 import { useShopperOrders } from '@/hooks/useShopperOrders';
 import { useChatNotifications } from '@/hooks/useChatNotifications';
+import { isRestaurantShopType } from '@/hooks/useBusinessType';
 
 interface CartItem {
   product: Product;
@@ -69,10 +70,20 @@ const Tienda: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  // If a customer arrives at /tienda/:slug?mesa=... redirect seamlessly to the fast table ordering view
+  // Try to find store by Slug first, then by Store Code (for QR codes)
+  const { data: storeBySlug, isLoading: loadingSlug } = useStoreBySlug(slug);
+  const { data: storeByCode, isLoading: loadingCode } = useStoreByStoreCode(slug);
+
+  const store = storeBySlug || storeByCode;
+
+  // If a customer arrives at /tienda/:slug?mesa=... for a restaurant store, redirect seamlessly to the fast table ordering view
   useEffect(() => {
+    if (!store || !slug) return;
+    const rawSettings = Array.isArray(store.store_settings) ? store.store_settings[0] : store.store_settings;
+    if (!isRestaurantShopType((rawSettings as any)?.shop_type)) return;
+
     const mesaParam = searchParams.get('mesa') || searchParams.get('table');
-    if (slug && mesaParam && mesaParam.trim()) {
+    if (mesaParam && mesaParam.trim()) {
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete('mesa');
       nextParams.delete('table');
@@ -82,13 +93,7 @@ const Tienda: React.FC = () => {
         { replace: true }
       );
     }
-  }, [slug, searchParams, navigate]);
-
-  // Try to find store by Slug first, then by Store Code (for QR codes)
-  const { data: storeBySlug, isLoading: loadingSlug } = useStoreBySlug(slug);
-  const { data: storeByCode, isLoading: loadingCode } = useStoreByStoreCode(slug);
-
-  const store = storeBySlug || storeByCode;
+  }, [store, slug, searchParams, navigate]);
   const storeLoading = loadingSlug || loadingCode;
   const storeError = !store && !storeLoading ? (new Error("Store not found")) : null;
   const { data: products = [], isLoading: productsLoading } = useStoreProducts(store?.id);

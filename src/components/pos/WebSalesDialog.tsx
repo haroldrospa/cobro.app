@@ -76,7 +76,7 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
   const { data: userStore } = useUserStore();
-  const { isStore, isSupermarket } = useBusinessType();
+  const { isStore, isSupermarket, isRestaurant } = useBusinessType();
   const { companyInfo, printSettings } = usePrintSettings();
   const isMarket = isStore || isSupermarket;
 
@@ -405,14 +405,14 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
         </span>
       );
     }
-    if (isTableTabletOrder(notes)) {
+    if (isRestaurant && isTableTabletOrder(notes)) {
       return (
         <span className="inline-flex items-center gap-1 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap">
           <Tablet className="h-3 w-3" /> Tablet Mesa
         </span>
       );
     }
-    if (isTableQrOrder(notes)) {
+    if (isRestaurant && isTableQrOrder(notes)) {
       return (
         <span className="inline-flex items-center gap-1 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap">
           <QrCode className="h-3 w-3" /> QR Mesa
@@ -475,8 +475,8 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
   const renderMobileCard = (order: any) => {
     const isSelected = selectedOrderId === order.id;
     const isExpanded = expandedOrderId === order.id;
-    const tableName = extractTableFromNotes(order.notes, order.customer_name);
-    const isTableOrder = isTableQrOrder(order.notes) || !!tableName;
+    const tableName = isRestaurant ? extractTableFromNotes(order.notes, order.customer_name) : null;
+    const isTableOrder = isRestaurant && (isTableQrOrder(order.notes) || !!tableName);
 
     return (
       <Card
@@ -615,8 +615,8 @@ const WebSalesDialog: React.FC<WebSalesDialogProps> = ({ isOpen, onClose, onLoad
           {filteredOrders.map((order: any) => {
             const isSelected = selectedOrderId === order.id;
             const isExpanded = expandedOrderId === order.id;
-            const tableName = extractTableFromNotes(order.notes, order.customer_name);
-            const isTableOrder = isTableQrOrder(order.notes) || !!tableName;
+            const tableName = isRestaurant ? extractTableFromNotes(order.notes, order.customer_name) : null;
+            const isTableOrder = isRestaurant && (isTableQrOrder(order.notes) || !!tableName);
 
             return (
               <React.Fragment key={order.id}>

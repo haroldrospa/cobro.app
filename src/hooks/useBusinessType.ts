@@ -2,6 +2,13 @@ import { useStoreSettings } from './useStoreSettings';
 
 export type BusinessType = 'restaurant' | 'store' | 'supermarket' | 'services';
 
+export const isRestaurantShopType = (shopType?: string | null): boolean => {
+    if (!shopType || shopType === 'default' || shopType === 'restaurant' || shopType === 'restaurante') {
+        return true;
+    }
+    return false;
+};
+
 export const BUSINESS_TYPES: { id: BusinessType; label: string; emoji: string; description: string }[] = [
     {
         id: 'restaurant',
