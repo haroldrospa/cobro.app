@@ -56,7 +56,7 @@ const RefundDialog = lazy(() => import('./pos/RefundDialog'));
 const CashMovementsDialog = lazy(() => import('./pos/CashMovementsDialog'));
 const CloseDayDialog = lazy(() => import('./pos/CloseDayDialog'));
 const DigitalServicesPOSDialog = lazy(() => import('./pos/DigitalServicesPOSDialog').then(m => ({ default: m.DigitalServicesPOSDialog })));
-import { extractTableFromNotes, formatTableCustomerName, extractPersonFromCustomerName } from '@/utils/tableUtils';
+import { extractTableFromNotes, formatTableCustomerName, extractPersonFromCustomerName, isTableQrOrder } from '@/utils/tableUtils';
 // OpenRegisterDialog se queda eager: su apertura depende de una condicion
 // automatica (!activeSession) que puede dispararse casi de inmediato al
 // entrar a POS, no de un click explicito -- no vale la pena el riesgo de
@@ -349,39 +349,57 @@ const POSContent: React.FC = () => {
       if (!userStore?.id) return [];
       const { data, error } = await supabase
         .from('open_orders')
-        .select('id, order_number, customer_name, total, notes, created_at, source')
+        .select('id, order_number, customer_name, total, notes, created_at, source, open_order_items(id)')
         .eq('store_id', userStore.id)
-        .or('source.eq.pos,and(source.eq.web,notes.ilike.%[MESA:%)')
+        .in('source', isRestaurant ? ['pos', 'web'] : ['pos'])
         .eq('payment_status', 'pending')
-        .neq('order_status', 'cancelled');
+        .neq('order_status', 'cancelled')
+        .order('created_at', { ascending: false })
+        .limit(80);
       if (error) {
         console.error('Error fetching open orders for tables:', error);
         return [];
       }
-      return data || [];
+      return (data || []).filter((o: any) => {
+        if (!o || o.notes?.startsWith('[ACTUALIZADO]')) return false;
+        const itemCount = o.open_order_items?.length || 0;
+        if (o.source === 'web') {
+          return itemCount > 0 && (Boolean(extractTableFromNotes(o.notes, o.customer_name)) || isTableQrOrder(o.notes));
+        }
+        return itemCount > 0;
+      });
     },
     enabled: !!userStore?.id && isRestaurant && showTableSelectorDialog,
-    staleTime: 10000,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const occupiedTablesList = useMemo(() => {
     if (!Array.isArray(openOrdersForTables)) return [];
-    return openOrdersForTables
-      .filter((o: any) => o && !o.notes?.startsWith('[ACTUALIZADO]'))
-      .map((o: any) => {
-        const tName = extractTableFromNotes(o.notes, o.customer_name);
-        if (!tName) return null;
-        return {
+    const byTable = new Map<string, any>();
+    openOrdersForTables.forEach((o: any) => {
+      if (!o || o.notes?.startsWith('[ACTUALIZADO]')) return;
+      const tName = extractTableFromNotes(o.notes, o.customer_name);
+      if (!tName) return;
+      const key = tName.trim().toLowerCase();
+      const itemCount = o.open_order_items?.length || 0;
+      const existing = byTable.get(key);
+      if (existing) {
+        existing.total = (existing.total || 0) + (o.total || 0);
+        existing.itemCount = (existing.itemCount || 0) + itemCount;
+      } else {
+        byTable.set(key, {
           tableName: tName,
           orderId: o.id,
           orderNumber: o.order_number,
           customerName: o.customer_name,
           total: o.total || 0,
           createdAt: o.created_at,
-          itemCount: 0,
-        };
-      })
-      .filter(Boolean) as any[];
+          itemCount,
+        });
+      }
+    });
+    return Array.from(byTable.values());
   }, [openOrdersForTables]);
 
   const effectiveSelectedTable = useMemo(() => {
@@ -413,7 +431,7 @@ const POSContent: React.FC = () => {
     return occupiedTablesList.some((t: any) => t.tableName?.toLowerCase() === effectiveSelectedTable.toLowerCase());
   }, [currentWebOrderId, currentOrderInfo?.orderNumber, effectiveSelectedTable, occupiedTablesList]);
 
-  const handleSelectTableWithPerson = useCallback((tableName: string, personName?: string) => {
+  const handleSelectTableWithPerson = useCallback(async (tableName: string, personName?: string) => {
     setSelectedTable(tableName);
     const finalCustomerName = formatTableCustomerName(tableName, personName);
     setCurrentOrderInfo(prev => ({
@@ -434,13 +452,122 @@ const POSContent: React.FC = () => {
           queryClient.invalidateQueries({ queryKey: ['pos-open-orders'] });
           queryClient.invalidateQueries({ queryKey: ['pos-open-orders-tables'] });
         });
+
+      toast({
+        title: "Mesa asignada",
+        description: personName ? `${tableName} asignada a ${personName}` : `${tableName} asignada`,
+      });
+      return;
+    }
+
+    // Si el carrito está vacío y no hay una orden cargada, buscar automáticamente si esta mesa
+    // ya tiene pedidos pendientes (por QR, Tablet o guardados en POS) y cargarlos al instante.
+    if (cart.length === 0 && userStore?.id && isRestaurant) {
+      try {
+        const { data: pendingOrders } = await supabase
+          .from('open_orders')
+          .select(`
+            *,
+            open_order_items(
+              id, quantity, unit_price, total, product_name, product_id,
+              tax_percentage, tax_amount, subtotal,
+              products(cost_includes_tax)
+            )
+          `)
+          .eq('store_id', userStore.id)
+          .in('source', ['pos', 'web'])
+          .eq('payment_status', 'pending')
+          .neq('order_status', 'cancelled')
+          .order('created_at', { ascending: true })
+          .limit(60);
+
+        const targetLower = tableName.trim().toLowerCase();
+        const matchingOrders = (pendingOrders || []).filter((o: any) => {
+          if (!o || o.notes?.startsWith('[ACTUALIZADO]')) return false;
+          if (!Array.isArray(o.open_order_items) || o.open_order_items.length === 0) return false;
+          const extracted = extractTableFromNotes(o.notes, o.customer_name);
+          return extracted?.trim().toLowerCase() === targetLower;
+        });
+
+        if (matchingOrders.length > 0) {
+          let primary = matchingOrders[0];
+          let allRawItems = matchingOrders.flatMap((o: any) => o.open_order_items || []);
+
+          // Si hay varios pedidos abiertos en la misma mesa (ej. varias rondas por QR), unificarlos en una sola cuenta
+          if (matchingOrders.length > 1) {
+            const extras = matchingOrders.slice(1);
+            try {
+              for (const extra of extras) {
+                await supabase
+                  .from('open_order_items')
+                  .update({ order_id: primary.id })
+                  .eq('order_id', extra.id);
+              }
+              const combinedSubtotal = matchingOrders.reduce((s: number, o: any) => s + (o.subtotal || 0), 0);
+              const combinedTax = matchingOrders.reduce((s: number, o: any) => s + (o.tax_total || 0), 0);
+              const combinedTotal = matchingOrders.reduce((s: number, o: any) => s + (o.total || 0), 0);
+              await supabase
+                .from('open_orders')
+                .update({
+                  subtotal: combinedSubtotal,
+                  tax_total: combinedTax,
+                  total: combinedTotal,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq('id', primary.id);
+              for (const extra of extras) {
+                await supabase.from('open_orders').delete().eq('id', extra.id);
+              }
+              queryClient.invalidateQueries({ queryKey: ['pos-open-orders'] });
+              queryClient.invalidateQueries({ queryKey: ['pos-open-orders-tables'] });
+              queryClient.invalidateQueries({ queryKey: ['web-orders'] });
+              queryClient.invalidateQueries({ queryKey: ['web-orders-count'] });
+            } catch (mergeErr) {
+              console.warn('No se pudieron fusionar pedidos múltiples de mesa, cargando todos al carrito:', mergeErr);
+            }
+          }
+
+          const loadedItems: CartItem[] = allRawItems.map((item: any) => {
+            let name = item.product_name;
+            let comment = '';
+            const match = name?.match(/^(.*) \((.*)\)$/);
+            if (match) { name = match[1]; comment = match[2]; }
+            return {
+              id: item.product_id,
+              name,
+              price: item.unit_price,
+              quantity: item.quantity,
+              tax: (item.tax_percentage || 18) / 100,
+              cost_includes_tax: item.products?.cost_includes_tax || false,
+              comment: comment || undefined,
+            };
+          });
+
+          setCart(loadedItems);
+          setCurrentWebOrderId(primary.id);
+          setCurrentOrderInfo({
+            orderNumber: primary.order_number,
+            customerName: personName ? formatTableCustomerName(tableName, personName) : primary.customer_name,
+            notes: primary.notes || '',
+          });
+          setCurrentOrderSource(primary.source === 'web' ? 'web' : 'pos');
+
+          toast({
+            title: `Pedido cargado (${tableName})`,
+            description: `Se cargaron ${loadedItems.length} ${loadedItems.length === 1 ? 'producto' : 'productos'} pedidos en ${tableName}.`,
+          });
+          return;
+        }
+      } catch (err) {
+        console.warn('Error buscando pedidos pendientes de la mesa:', err);
+      }
     }
 
     toast({
       title: "Mesa asignada",
       description: personName ? `${tableName} asignada a ${personName}` : `${tableName} asignada`,
     });
-  }, [currentWebOrderId, queryClient, toast]);
+  }, [currentWebOrderId, cart.length, userStore?.id, isRestaurant, queryClient, toast]);
 
   const storeId = (profile?.store_id && profile.store_id !== '00000000-0000-0000-0000-000000000000') ? profile.store_id : store?.id;
 
@@ -2668,21 +2795,16 @@ const POSContent: React.FC = () => {
   const handleOpenDigitalServices = useCallback(() => setShowDigitalServicesDialog(true), []);
   const handleShowOpenAccounts = useCallback(() => { setOpenAccountsInitialTab('orders'); setShowOpenAccountsDialog(true); }, []);
   const { data: posOpenOrdersAll = [] } = useQuery({
-    queryKey: ['pos-open-orders', userStore?.id],
+    queryKey: ['pos-open-orders-quotes-count', userStore?.id],
     queryFn: async () => {
       if (!userStore?.id) return [];
-      let query = supabase
+      const { data } = await supabase
         .from('open_orders')
         .select('id, order_number, order_status')
         .eq('store_id', userStore.id)
+        .eq('source', 'pos')
         .eq('payment_status', 'pending')
         .neq('order_status', 'cancelled');
-      if (isRestaurant) {
-        query = query.or('source.eq.pos,and(source.eq.web,notes.ilike.%[MESA:%)');
-      } else {
-        query = query.eq('source', 'pos');
-      }
-      const { data } = await query;
       return data || [];
     },
     enabled: !!userStore?.id,

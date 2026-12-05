@@ -127,7 +127,7 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
     queryFn: async () => {
       if (!userStore?.id) return [];
 
-      let query = supabase
+      const { data, error } = await supabase
         .from('open_orders')
         .select(`
           *,
@@ -145,22 +145,24 @@ const OpenAccountsDialog: React.FC<OpenAccountsDialogProps> = ({ isOpen, onClose
           )
         `)
         .eq('store_id', userStore.id)
+        .in('source', isRestaurant ? ['pos', 'web'] : ['pos'])
         .eq('payment_status', 'pending')
-        .neq('order_status', 'cancelled');
-
-      if (isRestaurant) {
-        query = query.or('source.eq.pos,and(source.eq.web,notes.ilike.%[MESA:%)');
-      } else {
-        query = query.eq('source', 'pos');
-      }
-
-      const { data, error } = await query
+        .neq('order_status', 'cancelled')
         .order('created_at', { ascending: false })
         .limit(80);
 
       if (error) throw error;
-      // Excluir los tickets delta de cocina (notas que empiezan con [ACTUALIZADO])
-      return (data || []).filter((order: any) => !order.notes?.startsWith('[ACTUALIZADO]'));
+      // Excluir tickets delta de cocina ([ACTUALIZADO]) y órdenes web sin mesa o huérfanas sin productos
+      return (data || []).filter((order: any) => {
+        if (!order || order.notes?.startsWith('[ACTUALIZADO]')) return false;
+        if (order.source === 'web') {
+          if (!isRestaurant) return false;
+          const hasItems = Array.isArray(order.open_order_items) && order.open_order_items.length > 0;
+          if (!hasItems) return false;
+          return Boolean(extractTableFromNotes(order.notes, order.customer_name)) || isTableQrOrder(order.notes);
+        }
+        return true;
+      });
     },
     enabled: !!userStore?.id,
     staleTime: 0,

@@ -52,6 +52,8 @@ export const useWebOrderNotifications = ({
           queryClient.invalidateQueries({ queryKey: ['web-orders'] });
           queryClient.invalidateQueries({ queryKey: ['web-orders-count'] });
           queryClient.invalidateQueries({ queryKey: ['pos-open-orders'] });
+          queryClient.invalidateQueries({ queryKey: ['pos-open-orders-tables'] });
+          queryClient.invalidateQueries({ queryKey: ['pos-open-orders-quotes-count'] });
 
           // Only skip if storeId is present and doesn't match
           if (storeId && newOrder.store_id !== storeId) return;
