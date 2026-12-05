@@ -55,3 +55,17 @@ export const shopperSupabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUB
         schema: 'public'
     }
 });
+
+// Pure anonymous client (never attaches an authenticated user JWT).
+// Required for public web / table QR checkouts (profile_id IS NULL) because
+// the open_order_items INSERT policy ("Insert items for web orders") targets role `anon`.
+export const publicAnonSupabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+    },
+    db: {
+        schema: 'public'
+    }
+});

@@ -491,12 +491,12 @@ const MesaOrder: React.FC = () => {
       if (isTabletMode) {
         setPersonName('');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error submitting table QR order:', error);
       toast({
         variant: 'destructive',
         title: 'No se pudo enviar el pedido',
-        description: 'Verifica tu conexión e inténtalo nuevamente.',
+        description: error?.message || 'Verifica tu conexión e inténtalo nuevamente.',
       });
     }
   };
@@ -1167,12 +1167,12 @@ const MesaOrder: React.FC = () => {
           </ScrollArea>
 
           {/* Footer CTA */}
-          <div className="p-4 border-t border-slate-200/70 dark:border-zinc-800 bg-slate-50/80 dark:bg-zinc-900/80 flex gap-2">
+          <div className="p-4 border-t border-slate-200/70 dark:border-zinc-800 bg-slate-50/80 dark:bg-zinc-900/80 flex flex-col-reverse sm:flex-row gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => setShowCartDialog(false)}
-              className="h-12 rounded-xl text-xs font-bold px-4"
+              className="w-full sm:w-auto h-11 sm:h-12 rounded-xl text-xs font-bold px-4"
             >
               Seguir viendo
             </Button>
@@ -1180,7 +1180,7 @@ const MesaOrder: React.FC = () => {
               type="button"
               onClick={handleSubmitOrder}
               disabled={createOrder.isPending || cart.length === 0 || !isStoreCurrentlyOpen}
-              className="flex-1 h-12 rounded-xl text-sm font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 gap-2"
+              className="w-full sm:flex-1 h-12 rounded-xl text-sm font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 gap-2"
             >
               {createOrder.isPending ? (
                 <>
