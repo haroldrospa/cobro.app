@@ -28,6 +28,8 @@ import { useTheme } from '@/components/ThemeProvider';
 import { useStoreBySlug, useStoreByStoreCode } from '@/hooks/useStore';
 import { useStoreProducts } from '@/hooks/useStoreProducts';
 import { useCreateStoreOrder } from '@/hooks/useStoreOrders';
+import { publicAnonSupabase } from '@/integrations/supabase/shopperClient';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Product } from '@/hooks/useProducts';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -106,6 +108,7 @@ const MesaOrder: React.FC = () => {
 
   const { data: products = [], isLoading: productsLoading } = useStoreProducts(store?.id);
   const createOrder = useCreateStoreOrder();
+  const queryClient = useQueryClient();
 
   const storeSettings = Array.isArray(store?.store_settings)
     ? store?.store_settings?.[0]
@@ -151,7 +154,7 @@ const MesaOrder: React.FC = () => {
 
   // Storage keys scoped per store + table
   const storageSuffix = `${slug || 'store'}_${tableName.toLowerCase().replace(/\s+/g, '_')}`;
-  const cartStorageKey = `cobro_mesa_cart_${storageSuffix}`;
+  const legacyCartStorageKey = `cobro_mesa_cart_${storageSuffix}`;
   const nameStorageKey = `cobro_mesa_name_${storageSuffix}`;
   const ordersStorageKey = `cobro_mesa_orders_${storageSuffix}`;
 
@@ -175,15 +178,19 @@ const MesaOrder: React.FC = () => {
     }
   });
 
-  const [cart, setCart] = useState<TableCartItem[]>(() => {
-    if (isTabletMode) return [];
+  // El carrito siempre inicia vacío al entrar o volver a escanear el QR,
+  // para nunca duplicar pedidos que ya fueron enviados a la cuenta de la mesa.
+  const [cart, setCart] = useState<TableCartItem[]>([]);
+
+  // Limpiar cualquier carrito obsoleto guardado en versiones anteriores al cambiar de mesa/entrar
+  useEffect(() => {
+    setCart([]);
     try {
-      const saved = localStorage.getItem(cartStorageKey);
-      return saved ? JSON.parse(saved) : [];
+      localStorage.removeItem(legacyCartStorageKey);
     } catch {
-      return [];
+      // ignore
     }
-  });
+  }, [legacyCartStorageKey]);
 
   const [sessionOrders, setSessionOrders] = useState<SessionTableOrder[]>(() => {
     try {
@@ -198,15 +205,80 @@ const MesaOrder: React.FC = () => {
     }
   });
 
-  // Persist cart in phone QR mode
+  // Recargar sessionOrders si cambia la mesa en la URL
   useEffect(() => {
-    if (isTabletMode) return;
     try {
-      localStorage.setItem(cartStorageKey, JSON.stringify(cart));
+      const saved = localStorage.getItem(ordersStorageKey);
+      if (!saved) {
+        setSessionOrders([]);
+        return;
+      }
+      const parsed: SessionTableOrder[] = JSON.parse(saved);
+      const cutoff = Date.now() - 12 * 60 * 60 * 1000;
+      setSessionOrders(parsed.filter((o) => new Date(o.createdAt).getTime() >= cutoff));
     } catch {
-      // ignore storage errors
+      setSessionOrders([]);
     }
-  }, [cart, cartStorageKey, isTabletMode]);
+  }, [ordersStorageKey]);
+
+  // Consultar la cuenta abierta real de esta mesa (si la RPC está disponible en Supabase)
+  const { data: liveTableAccount, refetch: refetchTableAccount } = useQuery<SessionTableOrder[] | null>({
+    queryKey: ['public-table-account', store?.id, tableName],
+    queryFn: async () => {
+      if (!store?.id || !tableName) return null;
+      const { data, error } = await (publicAnonSupabase as any).rpc('get_public_table_account', {
+        p_store_id: store.id,
+        p_table_name: tableName,
+      });
+      if (error) {
+        // RPC aún no desplegada: hacer fallback silencioso a sessionOrders locales
+        return null;
+      }
+      if (!Array.isArray(data)) return [];
+      return data.map((ord: any) => ({
+        id: String(ord.id),
+        order_number: String(ord.order_number || ''),
+        tableName,
+        total: Number(ord.total || 0),
+        createdAt: String(ord.created_at || new Date().toISOString()),
+        items: Array.isArray(ord.items)
+          ? ord.items.map((it: any) => {
+              const rawName = String(it.product_name || 'Producto');
+              const match = rawName.match(/^(.*?)\s*\((.*?)\)$/);
+              return {
+                name: match ? match[1].trim() : rawName,
+                note: match ? match[2].trim() : undefined,
+                quantity: Number(it.quantity || 1),
+                total: Number(it.total || 0),
+              };
+            })
+          : [],
+      }));
+    },
+    enabled: !!store?.id && !!tableName && isRestaurantStore,
+    staleTime: 15000,
+    retry: false,
+  });
+
+  // Si la cuenta real existe y ya fue cobrada (0 pedidos pendientes), limpiar la sesión local
+  useEffect(() => {
+    if (Array.isArray(liveTableAccount) && liveTableAccount.length === 0 && sessionOrders.length > 0) {
+      setSessionOrders([]);
+      try {
+        localStorage.removeItem(ordersStorageKey);
+      } catch {
+        // ignore
+      }
+    }
+  }, [liveTableAccount, sessionOrders.length, ordersStorageKey]);
+
+  // Cuenta activa de la mesa (prioriza datos reales de BD si están disponibles)
+  const accountOrders = useMemo<SessionTableOrder[]>(() => {
+    if (Array.isArray(liveTableAccount)) {
+      return liveTableAccount;
+    }
+    return sessionOrders;
+  }, [liveTableAccount, sessionOrders]);
 
   // Persist optional name in phone QR mode
   useEffect(() => {
@@ -474,12 +546,21 @@ const MesaOrder: React.FC = () => {
         })),
       };
 
-      setSessionOrders((prev) => [newSessionOrder, ...prev].slice(0, 15));
+      const nextSessionOrders = [newSessionOrder, ...sessionOrders].slice(0, 15);
+      setSessionOrders(nextSessionOrders);
+      try {
+        localStorage.setItem(ordersStorageKey, JSON.stringify(nextSessionOrders));
+        localStorage.removeItem(legacyCartStorageKey);
+      } catch {
+        // ignore
+      }
       setConfirmedOrder(newSessionOrder);
       setCart([]);
       setOrderNotes('');
       setExpandedNoteId(null);
       setShowCartDialog(false);
+      queryClient.invalidateQueries({ queryKey: ['public-table-account', store.id, tableName] });
+      refetchTableAccount();
 
       if (isTabletMode) {
         setPersonName('');
@@ -494,9 +575,14 @@ const MesaOrder: React.FC = () => {
     }
   };
 
-  const sessionOrdersTotal = useMemo(
-    () => sessionOrders.reduce((sum, o) => sum + o.total, 0),
-    [sessionOrders]
+  const accountTotal = useMemo(
+    () => accountOrders.reduce((sum, o) => sum + o.total, 0),
+    [accountOrders]
+  );
+
+  const accountItemCount = useMemo(
+    () => accountOrders.reduce((sum, o) => sum + o.items.reduce((s, it) => s + it.quantity, 0), 0),
+    [accountOrders]
   );
 
   // Loading state
@@ -695,18 +781,18 @@ const MesaOrder: React.FC = () => {
 
           {/* Right Controls */}
           <div className="flex items-center gap-1.5 shrink-0">
-            {sessionOrders.length > 0 && (
+            {accountOrders.length > 0 && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => setShowOrdersDialog(true)}
-                className="h-9 px-2.5 rounded-xl border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 font-bold text-xs gap-1.5"
+                className="h-9 px-2.5 rounded-xl border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 font-bold text-xs gap-1.5"
               >
-                <Receipt className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Pedidos</span>
-                <span className="px-1.5 py-0.2 rounded-full bg-emerald-600 text-white text-[10px] font-black">
-                  {sessionOrders.length}
+                <Receipt className="h-3.5 w-3.5 shrink-0" />
+                <span>Cuenta</span>
+                <span className="font-mono text-[11px] font-black">
+                  ${accountTotal.toFixed(2)}
                 </span>
               </Button>
             )}
@@ -944,8 +1030,8 @@ const MesaOrder: React.FC = () => {
         )}
       </main>
 
-      {/* Sticky Bottom Checkout Bar */}
-      {cartItemCount > 0 && (
+      {/* Sticky Bottom Bar: Nuevo pedido (si tiene ítems) o Mi Cuenta abierta (si ya pidió antes) */}
+      {cartItemCount > 0 ? (
         <div className="fixed bottom-0 left-0 right-0 z-40 p-3 sm:p-4 bg-gradient-to-t from-white via-white/95 to-transparent dark:from-zinc-950 dark:via-zinc-950/95 pointer-events-none">
           <div className="max-w-2xl mx-auto pointer-events-auto">
             <button
@@ -972,7 +1058,30 @@ const MesaOrder: React.FC = () => {
             </button>
           </div>
         </div>
-      )}
+      ) : accountOrders.length > 0 ? (
+        <div className="fixed bottom-0 left-0 right-0 z-40 p-3 sm:p-4 bg-gradient-to-t from-white via-white/95 to-transparent dark:from-zinc-950 dark:via-zinc-950/95 pointer-events-none">
+          <div className="max-w-2xl mx-auto pointer-events-auto">
+            <button
+              type="button"
+              onClick={() => setShowOrdersDialog(true)}
+              className="w-full h-12 px-4 rounded-2xl bg-white dark:bg-zinc-900 border border-amber-500/40 text-slate-900 dark:text-white shadow-lg flex items-center justify-between gap-3 active:scale-[0.99] transition-all"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Receipt className="h-4 w-4 text-amber-500 shrink-0" />
+                <div className="text-left min-w-0">
+                  <p className="text-xs font-bold leading-tight truncate">
+                    Cuenta de {tableName} · {accountItemCount} {accountItemCount === 1 ? 'producto' : 'productos'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-black text-sm font-mono shrink-0">
+                <span>${accountTotal.toFixed(2)}</span>
+                <ChevronRight className="h-4 w-4" />
+              </div>
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* 1-Step Order Review & Send Dialog — Minimalista */}
       <Dialog open={showCartDialog} onOpenChange={setShowCartDialog}>
@@ -1192,66 +1301,70 @@ const MesaOrder: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Session Orders History Dialog */}
+      {/* Cuenta de la Mesa (Pedidos ya enviados) — Minimalista */}
       <Dialog open={showOrdersDialog} onOpenChange={setShowOrdersDialog}>
         <DialogContent
           centerVertically
-          className="w-[calc(100%-1.25rem)] sm:max-w-md max-h-[calc(var(--visual-viewport-height,100dvh)-1.5rem)] sm:max-h-[85dvh] flex flex-col gap-0 rounded-2xl sm:rounded-3xl p-0 overflow-hidden bg-white dark:bg-zinc-950"
+          className="w-[calc(100%-1.25rem)] sm:max-w-md max-h-[calc(var(--visual-viewport-height,100dvh)-1.5rem)] sm:max-h-[85dvh] flex flex-col gap-0 rounded-2xl p-0 overflow-hidden bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 shadow-2xl"
         >
-          <DialogHeader className="shrink-0 px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-zinc-800 text-left">
-            <DialogTitle className="text-base font-black flex items-center gap-2 pr-8">
-              <Receipt className="h-4 w-4 text-emerald-500 shrink-0" />
-              <span className="truncate">Pedidos enviados desde {tableName}</span>
+          <DialogHeader className="shrink-0 px-5 py-4 border-b border-slate-100 dark:border-zinc-800/80 text-left">
+            <DialogTitle className="text-base font-bold tracking-tight text-slate-900 dark:text-white pr-8">
+              Cuenta de {tableName}
             </DialogTitle>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+              {accountOrders.length} {accountOrders.length === 1 ? 'pedido enviado' : 'pedidos enviados'}
+            </p>
           </DialogHeader>
 
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5">
-            <div className="space-y-3">
-              {sessionOrders.map((ord) => (
-                <div
-                  key={ord.id}
-                  className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200/70 dark:border-zinc-800 space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-black text-xs">#{ord.order_number}</span>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-2">
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800/70">
+              {accountOrders.map((ord) => (
+                <div key={ord.id} className="py-3 space-y-2">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-mono font-semibold text-slate-500 dark:text-zinc-400">
+                      #{ord.order_number}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
                       <Clock className="h-3 w-3" />
-                      Enviado a cocina
+                      En cuenta
                     </span>
                   </div>
-                  <div className="space-y-1 text-xs">
+                  <div className="space-y-1.5 text-sm">
                     {ord.items.map((it, idx) => (
                       <div key={idx} className="flex justify-between gap-2">
-                        <span className="min-w-0">
-                          <strong>{it.quantity}x</strong> {it.name}
+                        <span className="min-w-0 text-slate-800 dark:text-zinc-200">
+                          <strong className="font-semibold">{it.quantity}×</strong> {it.name}
+                          {it.note && (
+                            <span className="block text-[11px] text-amber-600 dark:text-amber-400">
+                              {it.note}
+                            </span>
+                          )}
                         </span>
-                        <span className="font-mono text-slate-500 shrink-0">${it.total.toFixed(2)}</span>
+                        <span className="font-mono text-xs text-slate-500 dark:text-zinc-400 shrink-0">
+                          ${it.total.toFixed(2)}
+                        </span>
                       </div>
                     ))}
-                  </div>
-                  <div className="flex justify-between text-xs font-black pt-1.5 border-t border-slate-200/60 dark:border-zinc-800">
-                    <span>Subtotal orden</span>
-                    <span className="font-mono">${ord.total.toFixed(2)}</span>
                   </div>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="shrink-0 px-4 sm:px-5 py-3.5 border-t border-slate-100 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/70 flex items-center justify-between">
+          <div className="shrink-0 px-5 py-4 border-t border-slate-100 dark:border-zinc-800/80 bg-slate-50/50 dark:bg-zinc-900/40 flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] text-slate-500">Acumulado en esta sesión</p>
-              <p className="text-base font-black font-mono text-emerald-600 dark:text-emerald-400">
-                ${sessionOrdersTotal.toFixed(2)}
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400">Total en cuenta</p>
+              <p className="text-lg font-black font-mono text-slate-900 dark:text-white">
+                ${accountTotal.toFixed(2)}
               </p>
             </div>
             <Button
               type="button"
               size="sm"
               onClick={() => setShowOrdersDialog(false)}
-              className="rounded-xl font-bold text-xs"
+              className="h-9 px-4 rounded-xl font-bold text-xs bg-emerald-600 hover:bg-emerald-500 text-white"
             >
-              Cerrar
+              Pedir más
             </Button>
           </div>
         </DialogContent>
