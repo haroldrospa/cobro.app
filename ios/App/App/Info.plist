@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>es</string>
 	<key>CFBundleDisplayName</key>
-        <string>CobroApp</string>
+	<string>CobroApp</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -20,15 +20,27 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>CobroApp utiliza la cámara para escanear códigos de barras y QR, y para tomar fotos de productos o comprobantes.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>CobroApp necesita acceso a tu galería para subir imágenes de productos, logos de tu negocio y comprobantes.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>CobroApp necesita permiso para guardar recibos y códigos QR generados en tu galería.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>CobroApp utiliza Bluetooth para conectarse a impresoras térmicas de facturas y recibos.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>CobroApp accede a la red local para comunicarse con impresoras térmicas de red en tu negocio.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

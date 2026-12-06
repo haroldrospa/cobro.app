@@ -17,10 +17,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
 import { useUserStore } from "@/hooks/useUserStore";
 import cobroLogo from "@/assets/cobro-logo-dark.png";
+import { isNativeApp } from "@/utils/platform";
 
 export default function SubscriptionExpired() {
   const navigate = useNavigate();
   const { data: storeData } = useUserStore();
+  const isNative = isNativeApp();
   const [isOwner, setIsOwner] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -132,91 +134,116 @@ export default function SubscriptionExpired() {
             )}
           </div>
 
-          {/* SECCIÓN DE MÉTODOS DE PAGO BANCARIOS (SIMPLIFICADA) */}
-          <div className="w-full bg-slate-950/60 border border-white/10 rounded-2xl p-4 text-left mb-4 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-white/5">
-              <div className="flex items-center gap-2">
-                <Landmark className="w-4 h-4 text-emerald-400" />
-                <span className="font-bold text-sm text-white">Banreservas</span>
+          {/* En app nativa iOS/Android: no mostrar métodos de pago externos (políticas App Store / Google Play) */}
+          {isNative ? (
+            <div className="w-full space-y-4">
+              <div className="w-full bg-slate-950/60 border border-white/10 rounded-2xl p-4 text-center space-y-2">
+                <p className="text-sm font-semibold text-white">
+                  El acceso de esta cuenta está pausado temporalmente
+                </p>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  La suscripción de tu negocio se administra desde el panel web del administrador. Una vez activa, vuelve a iniciar sesión aquí.
+                </p>
               </div>
-              <span className="text-xs text-slate-400 font-medium">Cuenta de Ahorros</span>
-            </div>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-slate-400 block font-medium">Número de Cuenta</span>
-                <span className="font-mono text-lg font-black text-white tracking-wider">
-                  9601938364
-                </span>
-              </div>
               <Button
-                type="button"
-                size="sm"
+                onClick={handleLogout}
                 variant="outline"
-                onClick={() => handleCopy("9601938364", "account")}
-                className="h-8 px-3 border-emerald-500/30 hover:bg-emerald-500/10 text-emerald-400 font-semibold text-xs rounded-lg gap-1.5 transition-all"
+                className="w-full border-white/15 hover:bg-white/10 text-white h-11 rounded-xl text-sm font-semibold cursor-pointer transition-all"
               >
-                {copiedField === "account" ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>¡Copiado!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copiar</span>
-                  </>
-                )}
+                <LogOut className="w-4 h-4 mr-2" />
+                Cerrar Sesión
               </Button>
             </div>
+          ) : (
+            <>
+              {/* SECCIÓN DE MÉTODOS DE PAGO BANCARIOS (SIMPLIFICADA) */}
+              <div className="w-full bg-slate-950/60 border border-white/10 rounded-2xl p-4 text-left mb-4 space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-white/5">
+                  <div className="flex items-center gap-2">
+                    <Landmark className="w-4 h-4 text-emerald-400" />
+                    <span className="font-bold text-sm text-white">Banreservas</span>
+                  </div>
+                  <span className="text-xs text-slate-400 font-medium">Cuenta de Ahorros</span>
+                </div>
 
-            <div className="pt-2 border-t border-white/5 flex flex-wrap items-center justify-between text-xs text-slate-300 gap-y-1">
-              <div>
-                <span className="text-slate-500">Titular: </span>
-                <span className="font-semibold text-slate-200">Harold M. Rosado Pacheco</span>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] text-slate-400 block font-medium">Número de Cuenta</span>
+                    <span className="font-mono text-lg font-black text-white tracking-wider">
+                      9601938364
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleCopy("9601938364", "account")}
+                    className="h-8 px-3 border-emerald-500/30 hover:bg-emerald-500/10 text-emerald-400 font-semibold text-xs rounded-lg gap-1.5 transition-all"
+                  >
+                    {copiedField === "account" ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>¡Copiado!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copiar</span>
+                      </>
+                    )}
+                  </Button>
+                </div>
+
+                <div className="pt-2 border-t border-white/5 flex flex-wrap items-center justify-between text-xs text-slate-300 gap-y-1">
+                  <div>
+                    <span className="text-slate-500">Titular: </span>
+                    <span className="font-semibold text-slate-200">Harold M. Rosado Pacheco</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Cédula: </span>
+                    <span className="font-mono font-semibold text-slate-200">402-1824665-6</span>
+                  </div>
+                </div>
               </div>
-              <div>
-                <span className="text-slate-500">Cédula: </span>
-                <span className="font-mono font-semibold text-slate-200">402-1824665-6</span>
+
+              {/* Botones de Acción */}
+              <div className="flex flex-col gap-2.5 w-full">
+                {/* WhatsApp para Enviar Comprobante */}
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>Enviar Comprobante por WhatsApp (809-917-5744)</span>
+                </a>
+
+                {/* Botón Pago con Tarjeta en Línea */}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => navigate("/subscription")}
+                  className="w-full h-10 px-4 rounded-xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.06] text-slate-300 hover:text-white transition-all text-xs font-semibold gap-2"
+                >
+                  <CreditCard className="w-4 h-4 text-emerald-400" />
+                  <span>Pagar con Tarjeta o Ver Planes en Línea</span>
+                  <ArrowRight className="w-3.5 h-3.5 ml-auto text-slate-500" />
+                </Button>
+
+                {/* Cerrar Sesión */}
+                <Button
+                  onClick={handleLogout}
+                  variant="ghost"
+                  className="w-full border border-transparent hover:border-white/10 hover:bg-white/5 text-slate-400 hover:text-slate-200 h-9 rounded-xl text-xs font-semibold cursor-pointer transition-all"
+                >
+                  <LogOut className="w-3.5 h-3.5 mr-2" />
+                  Cerrar Sesión
+                </Button>
               </div>
-            </div>
-          </div>
-
-          {/* Botones de Acción */}
-          <div className="flex flex-col gap-2.5 w-full">
-            {/* WhatsApp para Enviar Comprobante */}
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
-            >
-              <MessageCircle className="w-4 h-4 shrink-0" />
-              <span>Enviar Comprobante por WhatsApp (809-917-5744)</span>
-            </a>
-
-            {/* Botón Pago con Tarjeta en Línea */}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate("/subscription")}
-              className="w-full h-10 px-4 rounded-xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.06] text-slate-300 hover:text-white transition-all text-xs font-semibold gap-2"
-            >
-              <CreditCard className="w-4 h-4 text-emerald-400" />
-              <span>Pagar con Tarjeta o Ver Planes en Línea</span>
-              <ArrowRight className="w-3.5 h-3.5 ml-auto text-slate-500" />
-            </Button>
-
-            {/* Cerrar Sesión */}
-            <Button
-              onClick={handleLogout}
-              variant="ghost"
-              className="w-full border border-transparent hover:border-white/10 hover:bg-white/5 text-slate-400 hover:text-slate-200 h-9 rounded-xl text-xs font-semibold cursor-pointer transition-all"
-            >
-              <LogOut className="w-3.5 h-3.5 mr-2" />
-              Cerrar Sesión
-            </Button>
-          </div>
+            </>
+          )}
 
           {/* Security & Guarantee Note */}
           <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-center gap-1.5 text-[11px] text-slate-500 font-medium w-full">

@@ -4,10 +4,12 @@ import { AlertTriangle, Clock, X, CreditCard } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "./ui/button";
 import { getDaysRemaining } from "@/lib/utils";
+import { isNativeApp } from "@/utils/platform";
 
 export function SubscriptionWarningBanner() {
   const { data: subscription, isLoading } = useSubscription();
   const navigate = useNavigate();
+  const isNative = isNativeApp();
   const [isDismissed, setIsDismissed] = useState(() => {
     return sessionStorage.getItem('dismissed_sub_warning') === 'true';
   });
@@ -52,26 +54,29 @@ export function SubscriptionWarningBanner() {
           <p className="text-xs sm:text-sm font-medium text-white truncate">
             {isExpired ? (
               <span>
-                <strong>Suscripción vencida</strong> ({formattedEndDate}). Renueva para evitar interrupciones.
+                <strong>Suscripción vencida</strong> ({formattedEndDate}).
+                {!isNative && ' Renueva para evitar interrupciones.'}
               </span>
             ) : (
               <span>
-                <strong>Tu pago vence en {daysRemaining} {daysRemaining === 1 ? 'día' : 'días'}</strong> (Fecha: {formattedEndDate}).
+                <strong>Tu suscripción vence en {daysRemaining} {daysRemaining === 1 ? 'día' : 'días'}</strong> ({formattedEndDate}).
               </span>
             )}
           </p>
         </div>
 
-        {/* Sección derecha: Botón Pagar + X para Quitar */}
+        {/* Sección derecha: Botón Pagar (solo web) + X para Quitar */}
         <div className="flex items-center gap-2 shrink-0">
-          <Button
-            size="sm"
-            onClick={() => navigate('/subscription?pay=true')}
-            className="h-7 text-xs font-bold px-3 rounded-lg bg-white text-slate-900 hover:bg-slate-100 shadow-sm"
-          >
-            <CreditCard className="w-3.5 h-3.5 mr-1" />
-            Pagar ahora
-          </Button>
+          {!isNative && (
+            <Button
+              size="sm"
+              onClick={() => navigate('/subscription?pay=true')}
+              className="h-7 text-xs font-bold px-3 rounded-lg bg-white text-slate-900 hover:bg-slate-100 shadow-sm"
+            >
+              <CreditCard className="w-3.5 h-3.5 mr-1" />
+              Pagar ahora
+            </Button>
+          )}
 
           <button
             onClick={handleDismiss}

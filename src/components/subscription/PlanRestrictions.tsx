@@ -13,6 +13,7 @@ import {
     DialogFooter
 } from '@/components/ui/dialog';
 import { usePlanFeatures } from '@/hooks/usePlanFeatures';
+import { isNativeApp } from '@/utils/platform';
 import cobroLogoLight from '@/assets/cobro-logo-light.png';
 import cobroLogoDark from '@/assets/cobro-logo-dark.png';
 
@@ -27,6 +28,7 @@ export const PlanRestrictionAlert: React.FC<PlanRestrictionProps> = ({
     feature,
     requiredPlan = 'pro',
 }) => {
+    const isNative = isNativeApp();
     const planNames = {
         pro: 'Negocio',
         enterprise: 'Corporativo',
@@ -54,18 +56,20 @@ export const PlanRestrictionAlert: React.FC<PlanRestrictionProps> = ({
                         </h4>
                         <p className="text-sm text-muted-foreground max-w-lg leading-relaxed">
                             <span className="font-medium text-foreground">{feature}</span> está disponible exclusivamente en el plan <strong>{planNames[requiredPlan]}</strong>.
-                            Mejora tu plan para desbloquear todo el potencial de tu negocio.
+                            {!isNative && ' Mejora tu plan para desbloquear todo el potencial de tu negocio.'}
                         </p>
                     </div>
                 </div>
 
-                <Button
-                    onClick={() => window.location.href = '/subscription'}
-                    className="shrink-0 h-10 px-6 font-semibold shadow-sm rounded-full"
-                >
-                    Actualizar Plan
-                    <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
+                {!isNative && (
+                    <Button
+                        onClick={() => window.location.href = '/subscription'}
+                        className="shrink-0 h-10 px-6 font-semibold shadow-sm rounded-full"
+                    >
+                        Actualizar Plan
+                        <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                )}
             </div>
         </div>
     );
@@ -76,6 +80,7 @@ export const LimitReachedAlert: React.FC<PlanRestrictionProps> = ({
     currentCount,
     limitType,
 }) => {
+    const isNative = isNativeApp();
     const { features, getRemainingCount } = usePlanFeatures();
 
     const limits = {
@@ -98,13 +103,15 @@ export const LimitReachedAlert: React.FC<PlanRestrictionProps> = ({
                         Has alcanzado el límite de <strong>{limit}</strong> {feature} en tu plan actual.
                         {count > 0 && ` Actualmente tienes ${count}.`}
                     </p>
-                    <Button
-                        size="sm"
-                        className="bg-red-600 hover:bg-red-700"
-                        onClick={() => (window.location.href = '/subscription')}
-                    >
-                        Actualizar Plan <ArrowRight className="ml-2 h-4 w-4" />
-                    </Button>
+                    {!isNative && (
+                        <Button
+                            size="sm"
+                            className="bg-red-600 hover:bg-red-700"
+                            onClick={() => (window.location.href = '/subscription')}
+                        >
+                            Actualizar Plan <ArrowRight className="ml-2 h-4 w-4" />
+                        </Button>
+                    )}
                 </div>
             </AlertDescription>
         </Alert>
@@ -116,6 +123,7 @@ interface PlanBadgeProps {
 }
 
 export const PlanBadge: React.FC<PlanBadgeProps> = ({ showUpgrade = false }) => {
+    const isNative = isNativeApp();
     const { planTier, getPlanName } = usePlanFeatures();
 
     const badgeColors = {
@@ -136,7 +144,7 @@ export const PlanBadge: React.FC<PlanBadgeProps> = ({ showUpgrade = false }) => 
                 {icons[planTier]}
                 {getPlanName()}
             </Badge>
-            {showUpgrade && planTier !== 'enterprise' && (
+            {!isNative && showUpgrade && planTier !== 'enterprise' && (
                 <Button
                     size="sm"
                     variant="outline"
@@ -239,6 +247,7 @@ export const FeatureLocked: React.FC<FeatureLockedProps> = ({
     requiredPlan,
     children,
 }) => {
+    const isNative = isNativeApp();
     const planNames = {
         pro: 'Negocio',
         enterprise: 'Corporativo',
@@ -258,15 +267,17 @@ export const FeatureLocked: React.FC<FeatureLockedProps> = ({
                             <strong className="text-orange-700">{planNames[requiredPlan]}</strong>
                         </CardDescription>
                     </CardHeader>
-                    <CardContent>
-                        <Button
-                            className="w-full bg-orange-600 hover:bg-orange-700"
-                            onClick={() => (window.location.href = '/subscription')}
-                        >
-                            <Crown className="mr-2 h-4 w-4" />
-                            Actualizar a {planNames[requiredPlan]}
-                        </Button>
-                    </CardContent>
+                    {!isNative && (
+                        <CardContent>
+                            <Button
+                                className="w-full bg-orange-600 hover:bg-orange-700"
+                                onClick={() => (window.location.href = '/subscription')}
+                            >
+                                <Crown className="mr-2 h-4 w-4" />
+                                Actualizar a {planNames[requiredPlan]}
+                            </Button>
+                        </CardContent>
+                    )}
                 </Card>
             </div>
             <div className="opacity-30 pointer-events-none">{children}</div>
@@ -289,6 +300,7 @@ export const LimitReachedDialog: React.FC<LimitReachedDialogProps> = ({
     description,
     limitType
 }) => {
+    const isNative = isNativeApp();
     const { features } = usePlanFeatures();
     
     const limits = {
@@ -317,39 +329,43 @@ export const LimitReachedDialog: React.FC<LimitReachedDialogProps> = ({
                         )}
                     </DialogDescription>
                 </DialogHeader>
-                <div className="flex flex-col gap-3 py-4">
-                    <div className="bg-primary/5 border border-primary/10 rounded-xl p-4">
-                        <h5 className="font-bold text-sm mb-2 flex items-center gap-2 text-primary">
-                            <Zap className="h-4 w-4 fill-primary" />
-                            Beneficios de actualizar
-                        </h5>
-                        <ul className="text-xs text-muted-foreground space-y-2">
-                            <li className="flex items-center gap-2 text-left">
-                                <div className="h-1.5 w-1.5 rounded-full bg-primary/40 shrink-0" />
-                                Sin límites en tus operaciones diarias
-                            </li>
-                            <li className="flex items-center gap-2 text-left">
-                                <div className="h-1.5 w-1.5 rounded-full bg-primary/40 shrink-0" />
-                                Reportes avanzados y analítica en tiempo real
-                            </li>
-                            <li className="flex items-center gap-2 text-left">
-                                <div className="h-1.5 w-1.5 rounded-full bg-primary/40 shrink-0" />
-                                Soporte técnico prioritario
-                            </li>
-                        </ul>
+                {!isNative && (
+                    <div className="flex flex-col gap-3 py-4">
+                        <div className="bg-primary/5 border border-primary/10 rounded-xl p-4">
+                            <h5 className="font-bold text-sm mb-2 flex items-center gap-2 text-primary">
+                                <Zap className="h-4 w-4 fill-primary" />
+                                Beneficios de actualizar
+                            </h5>
+                            <ul className="text-xs text-muted-foreground space-y-2">
+                                <li className="flex items-center gap-2 text-left">
+                                    <div className="h-1.5 w-1.5 rounded-full bg-primary/40 shrink-0" />
+                                    Sin límites en tus operaciones diarias
+                                </li>
+                                <li className="flex items-center gap-2 text-left">
+                                    <div className="h-1.5 w-1.5 rounded-full bg-primary/40 shrink-0" />
+                                    Reportes avanzados y analítica en tiempo real
+                                </li>
+                                <li className="flex items-center gap-2 text-left">
+                                    <div className="h-1.5 w-1.5 rounded-full bg-primary/40 shrink-0" />
+                                    Soporte técnico prioritario
+                                </li>
+                            </ul>
+                        </div>
                     </div>
-                </div>
+                )}
                 <DialogFooter className="flex flex-col sm:flex-row gap-2 mt-4">
                     <Button variant="ghost" onClick={onClose} className="w-full sm:w-auto">
                         Cerrar
                     </Button>
-                    <Button 
-                        onClick={() => window.location.href = '/subscription'}
-                        className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700 text-white font-bold"
-                    >
-                        <Crown className="mr-2 h-4 w-4" />
-                        Ver Planes y Precios
-                    </Button>
+                    {!isNative && (
+                        <Button 
+                            onClick={() => window.location.href = '/subscription'}
+                            className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700 text-white font-bold"
+                        >
+                            <Crown className="mr-2 h-4 w-4" />
+                            Ver Planes y Precios
+                        </Button>
+                    )}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -60,6 +60,15 @@ export default function Privacy() {
             Tienes derecho a acceder, corregir o eliminar tus datos personales y los de tu negocio 
             en cualquier momento a través de la configuración de tu cuenta o contactando a soporte.
           </p>
+
+          <h2 className="text-xl font-semibold mt-8 mb-4">6. Eliminación de Cuenta y Datos</h2>
+          <p>
+            Puedes eliminar tu cuenta y todos los datos asociados a tu negocio de forma permanente directamente
+            desde la aplicación en <strong>Plan y Usuario → Eliminar cuenta</strong>. Una vez confirmada la solicitud,
+            se eliminan de forma irreversible tu usuario, perfil, configuración, inventario, ventas y registros del negocio.
+            También puedes solicitar la eliminación escribiendo a <strong>romargroup.do@gmail.com</strong> desde el correo
+            registrado en tu cuenta.
+          </p>
         </div>
       </div>
     </div>

@@ -14,6 +14,7 @@ import RootRoute from "./components/RootRoute";
 import { ScrollUnlocker } from "./components/ScrollUnlocker";
 import { MasterDataProvider } from "@/providers/MasterDataProvider";
 import { initializePaddle } from "@paddle/paddle-js";
+import { isNativeApp } from "@/utils/platform";
 
 // Lazy load components for code splitting
 const Layout = lazy(() => import("./components/Layout"));
@@ -157,8 +158,9 @@ const App = () => {
     return () => subscription.unsubscribe();
   }, [queryClient]);
 
-  // Initialize Paddle globally
+  // Initialize Paddle globally (solo en web — nunca en apps nativas iOS/Android)
   useEffect(() => {
+    if (isNativeApp()) return;
     const rawToken = import.meta.env.VITE_PADDLE_CLIENT_TOKEN || '';
     const cleanToken = rawToken.replace(/['"]/g, '').trim();
 

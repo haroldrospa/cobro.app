@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useUserStore } from '@/hooks/useUserStore';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Check, Wallet, Loader2, Upload, DollarSign, CreditCard, ShieldCheck, Landmark, User, Leaf, Star, Building2, X, MessageSquare, Mail, Copy, CheckCircle2 } from 'lucide-react';
+import { Check, Wallet, Loader2, Upload, DollarSign, CreditCard, ShieldCheck, Landmark, User, Leaf, Star, Building2, X, MessageSquare, Mail, Copy, CheckCircle2, Trash2, AlertTriangle, FileText } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,13 +18,52 @@ import { useStoreSettings } from '@/hooks/useStoreSettings';
 import { useCompanySettings } from '@/hooks/useCompanySettings';
 import { useOfficialBankAccounts } from '@/hooks/useOfficialBankAccounts';
 import { getDaysRemaining } from '@/lib/utils';
+import { isNativeApp } from '@/utils/platform';
 
 const UserSubscription = () => {
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const isNative = isNativeApp();
     const { profile, loading: loadingProfile } = useUserProfile();
     const { data: store } = useUserStore();
     const { settings } = useStoreSettings();
     const { settings: companySettings } = useCompanySettings();
     const { toast } = useToast();
+
+    // Estado para eliminación de cuenta (requisito obligatorio App Store & Google Play)
+    const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false);
+    const [deleteConfirmText, setDeleteConfirmText] = useState('');
+    const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
+    const handleDeleteOwnAccount = async () => {
+        if (deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR') return;
+        setIsDeletingAccount(true);
+        try {
+            const { data, error } = await supabase.rpc('delete_own_account' as any);
+            if (error) throw error;
+            const res = data as { success?: boolean; message?: string } | null;
+            if (res && res.success === false) {
+                throw new Error(res.message || 'No se pudo eliminar la cuenta.');
+            }
+            await supabase.auth.signOut();
+            queryClient.clear();
+            localStorage.removeItem('cobro_last_user_id');
+            toast({
+                title: 'Cuenta eliminada',
+                description: 'Tu cuenta y los datos asociados fueron eliminados permanentemente.',
+            });
+            setIsDeleteAccountOpen(false);
+            navigate('/auth', { replace: true });
+        } catch (err: any) {
+            toast({
+                title: 'No se pudo eliminar la cuenta',
+                description: err?.message || 'Ocurrió un error al procesar la solicitud.',
+                variant: 'destructive',
+            });
+        } finally {
+            setIsDeletingAccount(false);
+        }
+    };
 
     // Use the verified hook for subscription state
     const { data: subscription } = useSubscription();
@@ -179,6 +219,7 @@ const UserSubscription = () => {
         : (isAnnual ? effectivePlanDetails.annualPrice : effectivePlanDetails.price) || 840;
 
     useEffect(() => {
+        if (isNative) return;
         const params = new URLSearchParams(window.location.search);
         if (params.get('pay') === 'true') {
             const initialPlanId = activePlan === 'enterprise' ? 'basic' : (activePlan || 'basic');
@@ -187,7 +228,7 @@ const UserSubscription = () => {
             setPaymentAmount((isAnnual ? initialPlan.annualPrice : initialPlan.price).toString());
             setIsBankModalOpen(true);
         }
-    }, [activePlan, isAnnual]);
+    }, [activePlan, isAnnual, isNative]);
 
     const handleSelectPlan = (plan: typeof plans[0]) => {
         if (plan.id === 'enterprise') {
@@ -779,38 +820,44 @@ const UserSubscription = () => {
                             </p>
                         )}
 
-                        <div className="space-y-2 pt-1">
-                            {activePlan !== 'enterprise' && (
-                                <Button 
-                                    className="w-full shadow-md bg-emerald-600 hover:bg-emerald-500 text-white font-bold h-auto min-h-11 py-2.5 px-3 flex items-center justify-center gap-2 rounded-xl transition-all text-xs sm:text-sm text-center leading-tight whitespace-normal break-words"
-                                    onClick={() => {
-                                        setIsSuccess(false);
-                                        setTargetPlan(activePlan);
-                                        const defaultAmt = currentPlanDetails.price > 0 
-                                            ? (isAnnual ? currentPlanDetails.annualPrice : currentPlanDetails.price).toString() 
-                                            : '840';
-                                        setPaymentAmount(defaultAmt);
-                                        setIsBankModalOpen(true);
-                                    }}
-                                >
-                                    <Landmark className="h-4 w-4 shrink-0" />
-                                    <span className="text-center font-bold">
-                                        Pagar con Transferencia Bancaria
-                                    </span>
-                                </Button>
-                            )}
+                        {isNative ? (
+                            <p className="text-[11px] text-muted-foreground leading-relaxed pt-1 border-t border-border/50">
+                                Tu plan de negocio se administra desde el panel web de tu cuenta.
+                            </p>
+                        ) : (
+                            <div className="space-y-2 pt-1">
+                                {activePlan !== 'enterprise' && (
+                                    <Button 
+                                        className="w-full shadow-md bg-emerald-600 hover:bg-emerald-500 text-white font-bold h-auto min-h-11 py-2.5 px-3 flex items-center justify-center gap-2 rounded-xl transition-all text-xs sm:text-sm text-center leading-tight whitespace-normal break-words"
+                                        onClick={() => {
+                                            setIsSuccess(false);
+                                            setTargetPlan(activePlan);
+                                            const defaultAmt = currentPlanDetails.price > 0 
+                                                ? (isAnnual ? currentPlanDetails.annualPrice : currentPlanDetails.price).toString() 
+                                                : '840';
+                                            setPaymentAmount(defaultAmt);
+                                            setIsBankModalOpen(true);
+                                        }}
+                                    >
+                                        <Landmark className="h-4 w-4 shrink-0" />
+                                        <span className="text-center font-bold">
+                                            Pagar con Transferencia Bancaria
+                                        </span>
+                                    </Button>
+                                )}
 
-                            <Button 
-                                variant="outline" 
-                                size="sm" 
-                                className="w-full text-xs font-semibold h-9 px-3 rounded-xl text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 flex items-center justify-center gap-1.5"
-                                onClick={() => window.open('https://wa.me/18099175744?text=Hola!%20Deseo%20informaci%C3%B3n%20sobre%20el%20pago%20de%20mi%20suscripci%C3%B3n%20CobroApp', '_blank')}
-                                title="Soporte WhatsApp"
-                            >
-                                <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-                                <span>Soporte por WhatsApp</span>
-                            </Button>
-                        </div>
+                                <Button 
+                                    variant="outline" 
+                                    size="sm" 
+                                    className="w-full text-xs font-semibold h-9 px-3 rounded-xl text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 flex items-center justify-center gap-1.5"
+                                    onClick={() => window.open('https://wa.me/18099175744?text=Hola!%20Deseo%20informaci%C3%B3n%20sobre%20el%20pago%20de%20mi%20suscripci%C3%B3n%20CobroApp', '_blank')}
+                                    title="Soporte WhatsApp"
+                                >
+                                    <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                                    <span>Soporte por WhatsApp</span>
+                                </Button>
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
             </div>
@@ -884,7 +931,9 @@ const UserSubscription = () => {
                 </DialogContent>
             </Dialog>
 
-            {/* Planes y Precios Grid */}
+            {/* Planes y Precios Grid — Solo visible en web (App Store / Google Play prohíben pagos externos en apps nativas) */}
+            {!isNative && (
+            <>
             <div className="text-center mt-12 mb-8">
                 <h2 className="text-2xl font-black uppercase tracking-widest mb-6">
                     Planes Disponibles
@@ -1086,6 +1135,107 @@ const UserSubscription = () => {
                     );
                 })}
             </div>
+            </>
+            )}
+
+            {/* Privacidad y Gestión de Cuenta (Obligatorio en App Store & Google Play) */}
+            <div className="max-w-6xl mx-auto mt-10 pt-6 border-t border-border/60">
+                <div className="rounded-2xl border border-border/60 bg-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                        <h3 className="text-sm font-semibold text-foreground">Privacidad y cuenta</h3>
+                        <p className="text-xs text-muted-foreground">
+                            Consulta nuestra política de privacidad o elimina permanentemente tu cuenta y sus datos.
+                        </p>
+                        <div className="flex items-center gap-4 pt-1">
+                            <Link to="/privacy" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                                <FileText className="h-3.5 w-3.5" />
+                                Política de Privacidad
+                            </Link>
+                            <Link to="/terms" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline">
+                                Términos de Uso
+                            </Link>
+                        </div>
+                    </div>
+
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            setDeleteConfirmText('');
+                            setIsDeleteAccountOpen(true);
+                        }}
+                        className="h-9 px-3.5 rounded-xl border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive text-xs font-semibold gap-1.5 shrink-0 w-full sm:w-auto"
+                    >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Eliminar cuenta
+                    </Button>
+                </div>
+            </div>
+
+            {/* Modal de confirmación de eliminación de cuenta */}
+            <Dialog open={isDeleteAccountOpen} onOpenChange={setIsDeleteAccountOpen}>
+                <DialogContent className="sm:max-w-md bg-background border-border">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 text-base font-bold text-destructive">
+                            <AlertTriangle className="h-5 w-5 shrink-0" />
+                            Eliminar cuenta permanentemente
+                        </DialogTitle>
+                        <DialogDescription className="text-xs text-muted-foreground leading-relaxed pt-1">
+                            Esta acción es irreversible. Se eliminará tu usuario y, si eres propietario del negocio, todos los productos, ventas, clientes y configuraciones asociadas.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-3 py-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="delete-confirm-input" className="text-xs font-medium text-foreground">
+                                Escribe <span className="font-mono font-bold text-destructive">ELIMINAR</span> para confirmar
+                            </Label>
+                            <Input
+                                id="delete-confirm-input"
+                                value={deleteConfirmText}
+                                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                                placeholder="ELIMINAR"
+                                className="h-9 text-xs font-mono"
+                                autoComplete="off"
+                            />
+                        </div>
+
+                        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setIsDeleteAccountOpen(false)}
+                                disabled={isDeletingAccount}
+                                className="h-9 text-xs"
+                            >
+                                Cancelar
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                onClick={handleDeleteOwnAccount}
+                                disabled={isDeletingAccount || deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR'}
+                                className="h-9 text-xs font-semibold gap-1.5"
+                            >
+                                {isDeletingAccount ? (
+                                    <>
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        Eliminando...
+                                    </>
+                                ) : (
+                                    <>
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Confirmar eliminación
+                                    </>
+                                )}
+                            </Button>
+                        </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
 
         </div>
     );

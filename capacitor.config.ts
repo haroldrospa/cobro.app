@@ -19,13 +19,20 @@ const config: CapacitorConfig = {
   },
   android: {
     // User agent personalizado para identificar la app nativa
-    appendUserAgent: 'CobroApp-Android/2.0',
+    appendUserAgent: 'CobroApp-Android/2.1',
     // Habilitar acceso a archivos locales
     allowMixedContent: false,
     // WebView background (evita flash blanco)
     backgroundColor: '#0F0F1A',
     // Capturar Deep Links
     useLegacyBridge: false,
+  },
+  ios: {
+    // User agent personalizado para identificar la app nativa iOS desde el primer render
+    appendUserAgent: 'CobroApp-iOS/2.1',
+    backgroundColor: '#0F0F1A',
+    contentInset: 'automatic',
+    allowsLinkPreview: false,
   },
   plugins: {
     SplashScreen: {
@@ -36,7 +43,7 @@ const config: CapacitorConfig = {
       androidSplashResourceName: 'splash',
       showSpinner: false,
     },
-    // Push Notifications (FCM)
+    // Push Notifications (FCM / APNs)
     PushNotifications: {
       presentationOptions: ['badge', 'sound', 'alert'],
     },

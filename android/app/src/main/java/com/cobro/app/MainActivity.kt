@@ -49,9 +49,8 @@ class MainActivity : BridgeActivity() {
             }
             // Camera
             add(Manifest.permission.CAMERA)
-            // Storage
+            // Notificaciones (API 33+) y Storage legacy (< API 33)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.READ_MEDIA_IMAGES)
                 add(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 add(Manifest.permission.READ_EXTERNAL_STORAGE)

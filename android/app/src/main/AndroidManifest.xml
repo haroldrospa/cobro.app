@@ -41,11 +41,9 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
-    <!-- API 33+ granular media permission — solo imágenes: la app deja
-         subir fotos de productos y comprobantes de pago, pero no usa
-         video ni lee archivos de audio del dispositivo (los sonidos de
-         notificación se generan en tiempo real con Web Audio API). -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- En API 33+ no declaramos READ_MEDIA_IMAGES: la selección puntual de
+         fotos de productos y comprobantes usa el Photo Picker del sistema,
+         cumpliendo con la política de permisos de fotos de Google Play. -->
 
     <!-- ═══════════════════════════════════════════════ -->
     <!--           NOTIFICACIONES Y DISPOSITIVO          -->
