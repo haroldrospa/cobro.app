@@ -1079,10 +1079,10 @@ const Dashboard: React.FC = () => {
                 <BarChart3 className="h-5 w-5 text-accent" />
                 Resumen de Ventas
               </CardTitle>
-              <TabsList className="flex w-full overflow-x-auto no-scrollbar justify-start sm:grid sm:w-[300px] sm:grid-cols-3">
-                <TabsTrigger value="weekly">Semanal</TabsTrigger>
-                <TabsTrigger value="monthly">Mensual</TabsTrigger>
-                <TabsTrigger value="calendar">Calendario</TabsTrigger>
+              <TabsList className="grid w-full grid-cols-3 sm:w-[300px]">
+                <TabsTrigger value="weekly" className="text-xs sm:text-sm">Semanal</TabsTrigger>
+                <TabsTrigger value="monthly" className="text-xs sm:text-sm">Mensual</TabsTrigger>
+                <TabsTrigger value="calendar" className="text-xs sm:text-sm">Calendario</TabsTrigger>
               </TabsList>
             </CardHeader>
             <CardContent className="flex-1">
@@ -1404,14 +1404,17 @@ const Dashboard: React.FC = () => {
 
       {/* Tabs para diferentes vistas */}
       <Tabs value={bottomTab} onValueChange={(val) => setBottomTab(val as any)} className="space-y-4">
-        <TabsList className="flex w-full overflow-x-auto no-scrollbar justify-start sm:grid sm:grid-cols-4">
-          <TabsTrigger value="products">Productos</TabsTrigger>
-          <TabsTrigger value="hourly">Ventas por Hora</TabsTrigger>
-          <TabsTrigger value="clients">Clientes</TabsTrigger>
-          <TabsTrigger value="alerts" className="relative">
+        <TabsList className="grid w-full grid-cols-4">
+          <TabsTrigger value="products" className="text-xs sm:text-sm px-1.5 sm:px-3 truncate">Productos</TabsTrigger>
+          <TabsTrigger value="hourly" className="text-xs sm:text-sm px-1.5 sm:px-3 truncate">
+            <span className="sm:hidden">Por Hora</span>
+            <span className="hidden sm:inline">Ventas por Hora</span>
+          </TabsTrigger>
+          <TabsTrigger value="clients" className="text-xs sm:text-sm px-1.5 sm:px-3 truncate">Clientes</TabsTrigger>
+          <TabsTrigger value="alerts" className="relative text-xs sm:text-sm px-1.5 sm:px-3 truncate">
             Alertas
             {invoiceSequences.length > 0 && (
-              <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full">
+              <span className="ml-1 sm:ml-1.5 px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full shrink-0">
                 {invoiceSequences.length}
               </span>
             )}
@@ -1552,11 +1555,11 @@ const Dashboard: React.FC = () => {
                       <AlertCircle className="h-5 w-5 text-red-500" />
                       <p className="font-medium text-red-500">{lowStockProducts.length} producto{lowStockProducts.length !== 1 ? 's' : ''} con stock bajo</p>
                     </div>
-                    <div className="space-y-2 ml-8">
+                    <div className="space-y-2 ml-0 sm:ml-8">
                       {lowStockProducts.map((product) => (
-                        <div key={product.id} className="flex items-center justify-between text-sm p-2 bg-background/50 rounded">
-                          <span>{product.name}</span>
-                          <span className="text-red-500 font-medium">
+                        <div key={product.id} className="flex items-center justify-between gap-2 text-sm p-2 bg-background/50 rounded">
+                          <span className="truncate">{product.name}</span>
+                          <span className="text-red-500 font-medium shrink-0 text-xs sm:text-sm">
                             Stock: {product.stock} / Mín: {product.min_stock}
                           </span>
                         </div>
@@ -1570,7 +1573,7 @@ const Dashboard: React.FC = () => {
                       <AlertCircle className="h-5 w-5 text-yellow-500" />
                       <p className="font-medium text-yellow-500">{overdueCustomers.length} cliente{overdueCustomers.length !== 1 ? 's' : ''} con crédito vencido</p>
                     </div>
-                    <div className="space-y-2 ml-8">
+                    <div className="space-y-2 ml-0 sm:ml-8">
                       {overdueCustomers.map((customer) => (
                         <div key={customer.id} className="text-sm p-2 bg-background/50 rounded">
                           {customer.name}
@@ -1585,11 +1588,11 @@ const Dashboard: React.FC = () => {
                       <AlertCircle className="h-5 w-5 text-orange-500" />
                       <p className="font-medium text-orange-500">{highCreditCustomers.length} cliente{highCreditCustomers.length !== 1 ? 's' : ''} con crédito alto</p>
                     </div>
-                    <div className="space-y-2 ml-8">
+                    <div className="space-y-2 ml-0 sm:ml-8">
                       {highCreditCustomers.map((customer) => (
-                        <div key={customer.id} className="flex items-center justify-between text-sm p-2 bg-background/50 rounded">
-                          <span>{customer.name}</span>
-                          <span className="text-orange-500 font-medium">
+                        <div key={customer.id} className="flex items-center justify-between gap-2 text-sm p-2 bg-background/50 rounded">
+                          <span className="truncate">{customer.name}</span>
+                          <span className="text-orange-500 font-medium shrink-0 text-xs sm:text-sm">
                             ${(customer.credit_used || 0).toLocaleString()} / ${(customer.credit_limit || 0).toLocaleString()} ({customer.percentage}%)
                           </span>
                         </div>
