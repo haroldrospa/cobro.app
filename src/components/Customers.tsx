@@ -340,9 +340,9 @@ const Customers: React.FC = () => {
       </div>
 
       {/* Lista de clientes */}
-      <div className="max-w-5xl mx-auto w-full px-0 sm:px-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="max-w-5xl mx-auto w-full px-0 sm:px-4 grid grid-cols-1 gap-3">
         {filteredCustomers.length === 0 ? (
-          <div className="md:col-span-2 rounded-xl border border-border/60 bg-card p-8 text-center text-sm text-muted-foreground">
+          <div className="rounded-xl border border-border/60 bg-card p-8 text-center text-sm text-muted-foreground">
             {searchTerm ? 'No se encontraron clientes con ese criterio' : 'No hay clientes registrados'}
           </div>
         ) : (
@@ -497,7 +497,7 @@ const Customers: React.FC = () => {
                     {loyaltyPoints > 0 && (
                       <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/10 border border-amber-500/20 text-xs font-semibold text-amber-500 tabular-nums">
                         <Star className="h-3 w-3 fill-amber-500 text-amber-500 shrink-0" />
-                        {loyaltyPoints} pts
+                        {loyaltyPoints} {loyaltyPoints === 1 ? 'pt' : 'pts'}
                       </span>
                     )}
 
