@@ -657,22 +657,22 @@ export default function Bank() {
       </div>
 
       {/* Closings Table - Centered & Adaptive */}
-      <div className="max-w-7xl mx-auto w-full px-4 sm:px-6">
-        <Card className="bg-card/70 border-border/50 backdrop-blur-md rounded-3xl shadow-sm overflow-hidden">
+      <div className="max-w-7xl mx-auto w-full px-0 sm:px-6">
+        <div className="rounded-2xl border border-border/60 bg-card shadow-xs overflow-hidden">
           {isLoading ? (
-            <div className="py-20 text-center">
-              <RefreshCw className="h-8 w-8 animate-spin mx-auto text-primary mb-3" />
-              <p className="text-sm text-muted-foreground">Cargando historial de cierres de caja...</p>
+            <div className="py-16 text-center">
+              <RefreshCw className="h-7 w-7 animate-spin mx-auto text-primary mb-2.5" />
+              <p className="text-xs text-muted-foreground">Cargando historial de cierres...</p>
             </div>
           ) : filteredSessions.length === 0 ? (
-            <div className="py-20 text-center px-4">
-              <Building2 className="h-12 w-12 text-muted-foreground/40 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-foreground">
+            <div className="py-16 text-center px-4">
+              <Building2 className="h-10 w-10 text-muted-foreground/40 mx-auto mb-2.5" />
+              <h3 className="text-sm font-semibold text-foreground">
                 {hasActiveFilters ? 'No se encontraron cierres con estos filtros' : 'No se encontraron cierres'}
               </h3>
-              <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
-                {hasActiveFilters 
-                  ? 'Prueba cambiando las fechas, el cajero o limpiando los filtros activos.' 
+              <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
+                {hasActiveFilters
+                  ? 'Prueba cambiando las fechas, el cajero o limpiando los filtros activos.'
                   : 'Aún no se han completado cierres de caja en el sistema.'}
               </p>
               {hasActiveFilters && (
@@ -680,188 +680,326 @@ export default function Bank() {
                   variant="outline"
                   size="sm"
                   onClick={handleClearFilters}
-                  className="mt-4 rounded-xl text-xs gap-1.5 border-border/60 hover:bg-muted/40"
+                  className="mt-4 rounded-lg text-xs gap-1.5 border-border/60 hover:bg-muted/40"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Restablecer todos los filtros
+                  Restablecer filtros
                 </Button>
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto w-full">
-              <Table className="w-full min-w-[1050px] text-left border-collapse">
-                <TableHeader>
-                  <TableRow className="bg-muted/40 border-b border-border/30 hover:bg-muted/40">
-                    <TableHead className="font-bold text-xs uppercase tracking-wider text-muted-foreground py-3.5 px-4 whitespace-nowrap w-[180px]">Fecha & Turno</TableHead>
-                    <TableHead className="font-bold text-xs uppercase tracking-wider text-muted-foreground py-3.5 px-4 whitespace-nowrap w-[160px]">Cajero</TableHead>
-                    <TableHead className="font-bold text-xs uppercase tracking-wider text-muted-foreground py-3.5 px-4 text-right whitespace-nowrap w-[150px]">Ventas Totales</TableHead>
-                    <TableHead className="font-bold text-xs uppercase tracking-wider text-blue-500 dark:text-blue-400 py-3.5 px-4 text-right whitespace-nowrap w-[160px]">Reinversión (Costo)</TableHead>
-                    <TableHead className="font-bold text-xs uppercase tracking-wider text-emerald-500 dark:text-emerald-400 py-3.5 px-4 text-right whitespace-nowrap w-[160px]">Ganancia Neta</TableHead>
-                    <TableHead className="font-bold text-xs uppercase tracking-wider text-muted-foreground py-3.5 px-4 text-right whitespace-nowrap w-[140px]">Efectivo Cierre</TableHead>
-                    <TableHead className="font-bold text-xs uppercase tracking-wider text-muted-foreground py-3.5 px-4 text-center whitespace-nowrap w-[130px]">Diferencia</TableHead>
-                    <TableHead className="font-bold text-xs uppercase tracking-wider text-muted-foreground py-3.5 px-4 text-center whitespace-nowrap w-[110px]">Acciones</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredSessions.map((session) => {
-                    const isClosed = session.status === 'closed';
-                    const discrepancy = getSessionDiscrepancy(session);
-                    const hasDiscrepancy = Math.abs(discrepancy) > 0.01;
-                    const totalSalesAmount = getSessionTotalSales(session);
-                    const cashierName = getSessionCashier(session);
-                    const profitInfo = sessionsProfitMap.get(session.id) || {
-                      cost: 0,
-                      profit: totalSalesAmount,
-                      profitPct: totalSalesAmount > 0 ? 100 : 0,
-                      costPct: 0
-                    };
+            <>
+              {/* Vista móvil / tablet: tarjetas limpias y organizadas sin scroll horizontal */}
+              <div className="lg:hidden divide-y divide-border/50">
+                {filteredSessions.map((session) => {
+                  const isClosed = session.status === 'closed';
+                  const discrepancy = getSessionDiscrepancy(session);
+                  const hasDiscrepancy = Math.abs(discrepancy) > 0.01;
+                  const totalSalesAmount = getSessionTotalSales(session);
+                  const cashierName = getSessionCashier(session);
+                  const actualCash = getSessionActualCash(session);
+                  const profitInfo = sessionsProfitMap.get(session.id) || {
+                    cost: 0,
+                    profit: totalSalesAmount,
+                    profitPct: totalSalesAmount > 0 ? 100 : 0,
+                    costPct: 0
+                  };
 
-                    return (
-                      <TableRow 
-                        key={session.id} 
-                        className="hover:bg-muted/30 border-b border-border/25 transition-colors cursor-pointer group"
-                        onClick={() => handleOpenDetails(session)}
-                      >
-                        {/* Fecha & Turno */}
-                        <TableCell className="py-3.5 px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-foreground text-sm">
-                              {format(new Date(session.opened_at), "dd MMM yyyy", { locale: es })}
+                  return (
+                    <div
+                      key={session.id}
+                      onClick={() => handleOpenDetails(session)}
+                      className="p-3.5 sm:p-4 hover:bg-muted/20 active:bg-muted/30 transition-colors cursor-pointer space-y-3"
+                    >
+                      {/* Cabecera: fecha, estado, cajero y acciones */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm text-foreground">
+                              {format(new Date(session.opened_at), 'dd MMM yyyy', { locale: es })}
                             </span>
                             {isClosed ? (
-                              <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 font-semibold text-[10px] px-1.5 py-0">
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                                 Cerrada
-                              </Badge>
+                              </span>
                             ) : (
-                              <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/20 font-semibold text-[10px] px-1.5 py-0 animate-pulse">
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-500 border border-amber-500/20">
                                 Abierta
-                              </Badge>
+                              </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
-                            <Clock className="h-3 w-3 text-muted-foreground/70 shrink-0" />
-                            <span>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                            <span className="font-medium text-foreground/85 truncate max-w-[160px]">
+                              {cashierName}
+                            </span>
+                            <span className="opacity-40">•</span>
+                            <span className="inline-flex items-center gap-1 tabular-nums text-[11px]">
+                              <Clock className="h-3 w-3 opacity-70 shrink-0" />
                               {format(new Date(session.opened_at), 'hh:mm a', { locale: es })}
-                              {session.closed_at ? ` — ${format(new Date(session.closed_at), 'hh:mm a', { locale: es })}` : ''}
+                              {session.closed_at ? ` – ${format(new Date(session.closed_at), 'hh:mm a', { locale: es })}` : ''}
                             </span>
                           </div>
-                        </TableCell>
+                        </div>
 
-                        {/* Cajero Responsable */}
-                        <TableCell className="py-3.5 px-4">
-                          <span className="font-semibold text-foreground text-sm block truncate max-w-[160px]" title={cashierName}>
-                            {cashierName}
-                          </span>
-                          {session.notes && (
-                            <span className="text-[11px] text-muted-foreground block truncate max-w-[160px]" title={session.notes}>
-                              {session.notes}
-                            </span>
-                          )}
-                        </TableCell>
-
-                        {/* Ventas Totales */}
-                        <TableCell className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="font-mono font-bold text-sm text-foreground">
-                            RD$ {totalSalesAmount.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground mt-0.5">
-                            Efec: RD$ {(session.total_sales_cash || 0).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                        </TableCell>
-
-                        {/* Reinversión (Costo) */}
-                        <TableCell className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="font-mono font-bold text-sm text-blue-500 dark:text-blue-400">
-                            RD$ {profitInfo.cost.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                          <div className="text-[11px] mt-0.5">
-                            {profitInfo.cost > 0 ? (
-                              <span className="text-blue-500/80 font-medium">
-                                {profitInfo.costPct.toFixed(1)}% a apartar
-                              </span>
-                            ) : totalSalesAmount > 0 ? (
-                              <span className="text-amber-500/90 text-[10px]">Sin costo reg.</span>
-                            ) : (
-                              <span className="text-muted-foreground">0.0%</span>
-                            )}
-                          </div>
-                        </TableCell>
-
-                        {/* Ganancia Neta */}
-                        <TableCell className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="font-mono font-bold text-sm text-emerald-500 dark:text-emerald-400">
-                            RD$ {profitInfo.profit.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                          <div className="text-[11px] mt-0.5">
-                            {profitInfo.profit > 0 ? (
-                              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                                {profitInfo.profitPct.toFixed(1)}% ganancia
-                              </span>
-                            ) : (
-                              <span className="text-muted-foreground">0.0%</span>
-                            )}
-                          </div>
-                        </TableCell>
-
-                        {/* Efectivo Cierre */}
-                        <TableCell className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <span className="font-mono font-black text-sm text-foreground">
-                            RD$ {getSessionActualCash(session).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </span>
-                        </TableCell>
-
-                        {/* Diferencia */}
-                        <TableCell className="py-3.5 px-4 text-center whitespace-nowrap">
+                        <div
+                          className="flex items-center gap-1 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           {hasDiscrepancy ? (
-                            <span className={cn(
-                              "inline-flex items-center gap-1 font-mono text-xs font-bold px-2.5 py-0.5 rounded-lg border",
-                              discrepancy < 0 
-                                ? 'bg-rose-500/10 text-rose-500 border-rose-500/30' 
-                                : 'bg-blue-500/10 text-blue-500 border-blue-500/30'
-                            )}>
-                              <AlertCircle className="h-3 w-3" />
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-md border',
+                                discrepancy < 0
+                                  ? 'bg-rose-500/10 text-rose-500 border-rose-500/25'
+                                  : 'bg-blue-500/10 text-blue-500 border-blue-500/25'
+                              )}
+                            >
                               {discrepancy < 0 ? '-' : '+'}RD$ {Math.abs(discrepancy).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-lg">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md">
                               <CheckCircle2 className="h-3 w-3" />
                               Exacto
                             </span>
                           )}
-                        </TableCell>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground"
+                            onClick={() => handleDownloadPDF(session)}
+                            title="Descargar PDF"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
 
-                        {/* Acciones */}
-                        <TableCell className="py-3.5 px-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 px-2.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-xl gap-1 text-xs font-semibold"
-                              onClick={() => handleOpenDetails(session)}
-                              title="Ver Detalle"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                              <span className="hidden md:inline">Detalle</span>
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-xl"
-                              onClick={() => handleDownloadPDF(session)}
-                              title="Descargar Comprobante PDF"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+                      {/* Cuadrícula 2x2 con todas las métricas legibles */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="rounded-lg bg-muted/25 border border-border/40 px-2.5 py-2 min-w-0">
+                          <span className="text-[10px] font-medium text-muted-foreground block">Ventas totales</span>
+                          <span className="text-xs sm:text-sm font-bold text-foreground tabular-nums block truncate mt-0.5">
+                            RD$ {totalSalesAmount.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground tabular-nums block truncate">
+                            Efec: RD$ {(session.total_sales_cash || 0).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+
+                        <div className="rounded-lg bg-emerald-500/[0.04] border border-emerald-500/20 px-2.5 py-2 min-w-0">
+                          <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 block">Ganancia neta</span>
+                          <span className="text-xs sm:text-sm font-bold text-emerald-500 tabular-nums block truncate mt-0.5">
+                            RD$ {profitInfo.profit.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                          <span className="text-[10px] text-emerald-500/80 tabular-nums block truncate">
+                            {profitInfo.profit > 0 ? `${profitInfo.profitPct.toFixed(1)}% margen` : '0.0%'}
+                          </span>
+                        </div>
+
+                        <div className="rounded-lg bg-muted/25 border border-border/40 px-2.5 py-2 min-w-0">
+                          <span className="text-[10px] font-medium text-blue-500 dark:text-blue-400 block">Reinversión</span>
+                          <span className="text-xs sm:text-sm font-bold text-blue-500 dark:text-blue-400 tabular-nums block truncate mt-0.5">
+                            RD$ {profitInfo.cost.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground tabular-nums block truncate">
+                            {profitInfo.cost > 0
+                              ? `${profitInfo.costPct.toFixed(1)}% costo`
+                              : totalSalesAmount > 0
+                                ? 'Sin costo reg.'
+                                : '0.0%'}
+                          </span>
+                        </div>
+
+                        <div className="rounded-lg bg-muted/25 border border-border/40 px-2.5 py-2 min-w-0">
+                          <span className="text-[10px] font-medium text-muted-foreground block">Efectivo cierre</span>
+                          <span className="text-xs sm:text-sm font-bold text-foreground tabular-nums block truncate mt-0.5">
+                            RD$ {actualCash.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground block truncate">
+                            Toca para detalle
+                          </span>
+                        </div>
+                      </div>
+
+                      {session.notes && (
+                        <p className="text-[11px] text-muted-foreground truncate pt-0.5">
+                          Nota: {session.notes}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Vista escritorio: tabla limpia con un único contenedor sin doble scrollbar */}
+              <div className="hidden lg:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-muted/35 border-b border-border/50 text-muted-foreground font-medium">
+                      <th className="py-3 px-4 whitespace-nowrap">Fecha & Turno</th>
+                      <th className="py-3 px-3 whitespace-nowrap">Cajero</th>
+                      <th className="py-3 px-3 text-right whitespace-nowrap">Ventas</th>
+                      <th className="py-3 px-3 text-right whitespace-nowrap text-blue-500 dark:text-blue-400">Reinversión</th>
+                      <th className="py-3 px-3 text-right whitespace-nowrap text-emerald-500 dark:text-emerald-400">Ganancia</th>
+                      <th className="py-3 px-3 text-right whitespace-nowrap">Efectivo</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">Cuadre</th>
+                      <th className="py-3 px-4 text-right whitespace-nowrap">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {filteredSessions.map((session) => {
+                      const isClosed = session.status === 'closed';
+                      const discrepancy = getSessionDiscrepancy(session);
+                      const hasDiscrepancy = Math.abs(discrepancy) > 0.01;
+                      const totalSalesAmount = getSessionTotalSales(session);
+                      const cashierName = getSessionCashier(session);
+                      const profitInfo = sessionsProfitMap.get(session.id) || {
+                        cost: 0,
+                        profit: totalSalesAmount,
+                        profitPct: totalSalesAmount > 0 ? 100 : 0,
+                        costPct: 0
+                      };
+
+                      return (
+                        <tr
+                          key={session.id}
+                          className="hover:bg-muted/25 transition-colors cursor-pointer"
+                          onClick={() => handleOpenDetails(session)}
+                        >
+                          {/* Fecha & Turno */}
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-foreground text-xs">
+                                {format(new Date(session.opened_at), 'dd MMM yyyy', { locale: es })}
+                              </span>
+                              {isClosed ? (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                                  Cerrada
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                                  Abierta
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+                              <Clock className="h-3 w-3 opacity-60 shrink-0" />
+                              <span>
+                                {format(new Date(session.opened_at), 'hh:mm a', { locale: es })}
+                                {session.closed_at ? ` – ${format(new Date(session.closed_at), 'hh:mm a', { locale: es })}` : ''}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Cajero */}
+                          <td className="py-3 px-3 max-w-[150px]">
+                            <span className="font-medium text-foreground text-xs block truncate" title={cashierName}>
+                              {cashierName}
+                            </span>
+                            {session.notes && (
+                              <span className="text-[11px] text-muted-foreground block truncate" title={session.notes}>
+                                {session.notes}
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Ventas */}
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <div className="font-semibold text-xs text-foreground tabular-nums">
+                              RD$ {totalSalesAmount.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+                              Efec: RD$ {(session.total_sales_cash || 0).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                          </td>
+
+                          {/* Reinversión */}
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <div className="font-semibold text-xs text-blue-500 dark:text-blue-400 tabular-nums">
+                              RD$ {profitInfo.cost.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+                              {profitInfo.cost > 0 ? (
+                                <span className="text-blue-500/80">{profitInfo.costPct.toFixed(1)}%</span>
+                              ) : totalSalesAmount > 0 ? (
+                                <span className="text-amber-500/90 text-[10px]">Sin costo</span>
+                              ) : (
+                                '0.0%'
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Ganancia */}
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <div className="font-semibold text-xs text-emerald-500 dark:text-emerald-400 tabular-nums">
+                              RD$ {profitInfo.profit.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                            <div className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 tabular-nums mt-0.5">
+                              {profitInfo.profit > 0 ? `${profitInfo.profitPct.toFixed(1)}%` : '0.0%'}
+                            </div>
+                          </td>
+
+                          {/* Efectivo */}
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <span className="font-bold text-xs text-foreground tabular-nums">
+                              RD$ {getSessionActualCash(session).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </td>
+
+                          {/* Cuadre */}
+                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                            {hasDiscrepancy ? (
+                              <span
+                                className={cn(
+                                  'inline-flex items-center gap-1 tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-md border',
+                                  discrepancy < 0
+                                    ? 'bg-rose-500/10 text-rose-500 border-rose-500/25'
+                                    : 'bg-blue-500/10 text-blue-500 border-blue-500/25'
+                                )}
+                              >
+                                <AlertCircle className="h-3 w-3" />
+                                {discrepancy < 0 ? '-' : '+'}RD$ {Math.abs(discrepancy).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md">
+                                <CheckCircle2 className="h-3 w-3" />
+                                Exacto
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Acciones */}
+                          <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <div className="inline-flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground rounded-lg"
+                                onClick={() => handleOpenDetails(session)}
+                                title="Ver detalle"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground rounded-lg"
+                                onClick={() => handleDownloadPDF(session)}
+                                title="Descargar PDF"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
-        </Card>
+        </div>
       </div>
 
       {/* Details Modal - Adaptive Theme */}
