@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Minus, Plus, Trash2, Package, MessageSquare, Percent, PlusCircle, X } from 'lucide-react';
+import { Minus, Plus, Trash2, Package, MessageSquare, Percent, PlusCircle, X, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { CartItem, CartItemExtra } from '@/types/pos';
@@ -45,15 +45,30 @@ const MobileCartItem: React.FC<MobileCartItemProps> = ({
     const [tempDiscountValue, setTempDiscountValue] = useState(item.discount?.value ? String(item.discount.value) : '');
     const [tempDiscountType, setTempDiscountType] = useState<'percentage' | 'amount'>(item.discount?.type || 'percentage');
 
+    const handleOpenDiscount = () => {
+        if (!isEditingDiscount) {
+            setTempDiscountValue(item.discount?.value ? String(item.discount.value) : '');
+            setTempDiscountType(item.discount?.type || 'percentage');
+        }
+        setIsEditingDiscount(!isEditingDiscount);
+    };
+
     const handleApplyDiscount = () => {
-        const val = parseFloat(tempDiscountValue);
-        if (!isNaN(val) && val >= 0) {
+        const parsed = parseFloat(tempDiscountValue);
+        if (!isNaN(parsed) && parsed > 0) {
+            const val = tempDiscountType === 'percentage' ? Math.min(100, parsed) : parsed;
             onUpdateDiscount?.(item.id, val, tempDiscountType);
             setIsEditingDiscount(false);
         } else {
             onUpdateDiscount?.(item.id, 0, 'percentage');
             setIsEditingDiscount(false);
         }
+    };
+
+    const handleRemoveDiscount = () => {
+        onUpdateDiscount?.(item.id, 0, 'percentage');
+        setTempDiscountValue('');
+        setIsEditingDiscount(false);
     };
 
     return (
@@ -209,9 +224,11 @@ const MobileCartItem: React.FC<MobileCartItemProps> = ({
                                     size="icon"
                                     className={cn(
                                         "h-8 w-8 rounded-lg transition-colors shrink-0",
-                                        item.discount && item.discount.value > 0 ? "bg-emerald-500/20 text-emerald-400" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                                        (item.discount && item.discount.value > 0) || isEditingDiscount
+                                            ? "bg-emerald-500/20 text-emerald-400"
+                                            : "text-muted-foreground hover:bg-muted hover:text-foreground"
                                     )}
-                                    onClick={() => setIsEditingDiscount(!isEditingDiscount)}
+                                    onClick={handleOpenDiscount}
                                 >
                                     <Percent className="h-4 w-4" />
                                 </Button>
@@ -259,40 +276,90 @@ const MobileCartItem: React.FC<MobileCartItemProps> = ({
                     {(isEditingDiscount || (item.discount && item.discount.value > 0)) && (
                         <div className="p-2 pt-0 animate-in fade-in slide-in-from-top-1 duration-150">
                             {isEditingDiscount ? (
-                                <div className="flex items-center gap-1.5 bg-muted/30 p-1.5 rounded-lg border border-border">
-                                    <Percent className="h-3 w-3 text-emerald-500" />
-                                    <Input
-                                        type="number"
+                                <div className="flex items-center gap-1.5 bg-muted/35 dark:bg-white/[0.03] p-1.5 rounded-xl border border-border/60">
+                                    {/* Toggle segmentado % / $ */}
+                                    <div className="flex items-center bg-muted/80 dark:bg-white/[0.05] rounded-lg p-0.5 border border-border/40 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => setTempDiscountType('percentage')}
+                                            className={cn(
+                                                "h-7 w-7 rounded-md text-xs font-bold transition-all flex items-center justify-center",
+                                                tempDiscountType === 'percentage'
+                                                    ? "bg-emerald-500 text-zinc-950 shadow-xs"
+                                                    : "text-muted-foreground hover:text-foreground"
+                                            )}
+                                        >
+                                            %
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setTempDiscountType('amount')}
+                                            className={cn(
+                                                "h-7 w-7 rounded-md text-xs font-bold transition-all flex items-center justify-center",
+                                                tempDiscountType === 'amount'
+                                                    ? "bg-emerald-500 text-zinc-950 shadow-xs"
+                                                    : "text-muted-foreground hover:text-foreground"
+                                            )}
+                                        >
+                                            $
+                                        </button>
+                                    </div>
+
+                                    {/* Input numérico limpio */}
+                                    <input
+                                        type="text"
+                                        inputMode="decimal"
                                         value={tempDiscountValue}
-                                        onChange={(e) => setTempDiscountValue(e.target.value)}
-                                        placeholder="0"
-                                        className="h-8 w-16 text-center text-xs bg-background border-border rounded-lg text-foreground"
+                                        onChange={(e) => {
+                                            const raw = e.target.value.replace(/[^0-9.]/g, '');
+                                            const parts = raw.split('.');
+                                            const sanitized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw;
+                                            setTempDiscountValue(sanitized);
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleApplyDiscount();
+                                            } else if (e.key === 'Escape') {
+                                                setIsEditingDiscount(false);
+                                            }
+                                        }}
+                                        placeholder={tempDiscountType === 'percentage' ? '0 %' : '0.00'}
+                                        className="flex-1 min-w-0 h-8 px-2.5 text-xs font-semibold tabular-nums bg-background/90 text-foreground border border-border/60 rounded-lg focus:outline-none focus:border-emerald-500/70 transition-colors placeholder:text-muted-foreground/50"
                                         autoFocus
                                     />
-                                    <select
-                                        value={tempDiscountType}
-                                        onChange={(e) => setTempDiscountType(e.target.value as 'percentage' | 'amount')}
-                                        className="h-8 bg-background border border-border rounded-lg text-[11px] text-foreground px-1 focus:ring-0"
-                                    >
-                                        <option value="percentage">%</option>
-                                        <option value="amount">$</option>
-                                    </select>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 px-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-bold"
+
+                                    {/* Quitar si existe */}
+                                    {item.discount && item.discount.value > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={handleRemoveDiscount}
+                                            title="Quitar descuento"
+                                            className="h-8 w-8 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 flex items-center justify-center shrink-0 transition-colors"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </button>
+                                    )}
+
+                                    {/* Aplicar */}
+                                    <button
+                                        type="button"
                                         onClick={handleApplyDiscount}
+                                        className="h-8 px-2.5 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold rounded-lg text-xs flex items-center gap-1 shrink-0 transition-all active:scale-95"
                                     >
-                                        Ok
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 px-1.5 text-muted-foreground hover:text-foreground text-[10px]"
+                                        <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                                        <span>Aplicar</span>
+                                    </button>
+
+                                    {/* Cerrar */}
+                                    <button
+                                        type="button"
                                         onClick={() => setIsEditingDiscount(false)}
+                                        title="Cancelar"
+                                        className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/80 flex items-center justify-center shrink-0 transition-colors"
                                     >
-                                        X
-                                    </Button>
+                                        <X className="h-3.5 w-3.5" />
+                                    </button>
                                 </div>
                             ) : item.discount && item.discount.value > 0 && (
                                 <div
