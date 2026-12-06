@@ -340,171 +340,197 @@ const Customers: React.FC = () => {
       </div>
 
       {/* Lista de clientes */}
-      <div className="grid grid-cols-1 gap-4">
+      <div className="max-w-5xl mx-auto w-full px-0 sm:px-4 grid grid-cols-1 md:grid-cols-2 gap-3">
         {filteredCustomers.length === 0 ? (
-          <Card>
-            <CardContent className="p-6 text-center text-muted-foreground">
-              {searchTerm ? 'No se encontraron clientes con ese criterio' : 'No hay clientes registrados'}
-            </CardContent>
-          </Card>
+          <div className="md:col-span-2 rounded-xl border border-border/60 bg-card p-8 text-center text-sm text-muted-foreground">
+            {searchTerm ? 'No se encontraron clientes con ese criterio' : 'No hay clientes registrados'}
+          </div>
         ) : (
           filteredCustomers.map((customer) => {
             const creditLimit = customer.credit_limit || 0;
-            // Use real-time balance if available, otherwise 0.
             const creditUsed = balances[customer.id] || 0;
             const creditPercentage = creditLimit > 0 ? (creditUsed / creditLimit) * 100 : 0;
+            const isOverdue = overdueSet.has(customer.id);
+            const loyaltyPoints = (customer as any).loyalty_points ?? 0;
+            const initials = (customer.name || 'C')
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map(part => part[0])
+              .join('')
+              .toUpperCase();
 
             return (
-              <Card key={customer.id}>
-                <CardContent className="p-6">
-                  <div className="space-y-4">
-                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-                      <div className="flex-1 space-y-3">
-                        <div className="flex items-center gap-3">
-                          <h3 className="font-semibold text-lg">{customer.name}</h3>
-                          {customer.is_employee && (
-                            <Badge variant="secondary" className="bg-blue-100 text-blue-700 hover:bg-blue-100 border-blue-200">
-                                Empleado
-                            </Badge>
-                          )}
-                          {creditPercentage >= 80 && (
-                            <Badge variant="destructive">Crédito Alto</Badge>
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                          <div>
-                            <p><strong>RNC:</strong> {customer.rnc || 'N/A'}</p>
-                            <p className="flex items-center gap-1">
-                              <Phone className="h-3 w-3" />
-                              {customer.phone || 'N/A'}
-                            </p>
-                            <p><strong>Email:</strong> {customer.email || 'N/A'}</p>
-                          </div>
-                          <div>
-                            <p><strong>Dirección:</strong> {customer.address || 'N/A'}</p>
-                            <p><strong>Última compra:</strong> {customer.last_purchase_date ? new Date(customer.last_purchase_date).toLocaleDateString() : 'N/A'}</p>
-                            <p><strong>Total compras:</strong> ${(customer.total_purchases || 0).toLocaleString()}</p>
-                          </div>
-                        </div>
-
-                        {/* Barra de crédito - Mostrar siempre */}
-                        <div className="space-y-2">
-                          <div className="flex flex-col gap-1 mb-2">
-                            <span className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Deuda Pendiente</span>
-                            <div className="flex items-baseline gap-2">
-                              <span className={`text-2xl font-bold ${creditUsed > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-                                ${creditUsed.toLocaleString()}
-                              </span>
-                              {creditLimit > 0 ? (
-                                <span className="text-sm text-muted-foreground">
-                                  / ${creditLimit.toLocaleString()}
-                                </span>
-                              ) : (
-                                <span className="text-xs text-muted-foreground font-normal ml-1">
-                                  (Sin límite)
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="w-full bg-secondary/50 rounded-full h-3 mb-1 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${(creditLimit > 0 && creditPercentage < 60) ? 'bg-emerald-500' :
-                                (creditLimit > 0 && creditPercentage < 80) ? 'bg-yellow-500' :
-                                  'bg-red-500'
-                                }`}
-                              style={{
-                                width: `${creditLimit > 0 ? Math.min(creditPercentage, 100) : (creditUsed > 0 ? 100 : 0)}%`
-                              }}
-                            />
-                          </div>
-
-                          {customer.credit_due_date && creditUsed > 0 && (
-                            <p className="text-xs text-muted-foreground">
-                              <strong>Vencimiento:</strong> {new Date(customer.credit_due_date).toLocaleDateString()}
-                            </p>
-                          )}
-
-                          {/* Puntos de Lealtad y Tarjeta Virtual */}
-                          {(((customer as any).loyalty_points ?? 0) > 0 || customer.validation_code) && (
-                            <div className="mt-3 space-y-2">
-                              <span className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Fidelidad y Puntos</span>
-                              <div className="flex flex-col sm:flex-row gap-3">
-                                {/* Puntos acumulados badge */}
-                                {((customer as any).loyalty_points ?? 0) > 0 && (
-                                  <div className="flex items-center gap-1.5 bg-yellow-500/10 border border-yellow-500/20 rounded-md px-3 py-1.5 h-fit shadow-sm">
-                                    <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-                                    <span className="text-sm font-bold text-yellow-600">{(customer as any).loyalty_points} puntos</span>
-                                    <span className="text-xs text-muted-foreground ml-1">acumulados</span>
-                                  </div>
-                                )}
-
-                                {/* Tarjeta Virtual / Código */}
-                                {customer.validation_code && (
-                                  <div className="flex-1 max-w-sm bg-gradient-to-br from-indigo-500/10 to-purple-500/10 border border-indigo-500/20 rounded-xl p-3 relative overflow-hidden group shadow-sm transition-all hover:shadow-md">
-                                    <div className="absolute top-0 right-0 p-2 opacity-10 group-hover:opacity-20 transition-opacity">
-                                      <CreditCard className="h-12 w-12 text-indigo-600 rotate-12" />
-                                    </div>
-                                    <div className="relative z-10 flex flex-col gap-1">
-                                      <span className="text-[10px] font-bold text-indigo-600/70 uppercase tracking-widest">Tarjeta Virtual</span>
-                                      <div className="flex items-baseline gap-2">
-                                        <p className="text-lg font-mono font-black text-indigo-700 tracking-tighter">
-                                          {customer.validation_code}
-                                        </p>
-                                        <Button
-                                          variant="ghost"
-                                          size="icon"
-                                          className="h-5 w-5 text-indigo-400 hover:text-indigo-600 hover:bg-transparent"
-                                          onClick={() => {
-                                            navigator.clipboard.writeText(customer.validation_code!);
-                                            toast({ title: "Código copiado", description: "El código de validación ha sido copiado." });
-                                          }}
-                                        >
-                                          <Copy className="h-3 w-3" />
-                                        </Button>
-                                      </div>
-                                      <p className="text-[9px] text-muted-foreground italic">Digitar este código en el POS para puntos</p>
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </div>
+              <div
+                key={customer.id}
+                className="rounded-xl border border-border/60 bg-card hover:border-border transition-colors p-4 flex flex-col justify-between gap-3.5"
+              >
+                {/* Fila 1: Identidad + acciones rápidas */}
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div className="h-9 w-9 rounded-full bg-muted/80 border border-border/60 text-foreground font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                      {initials}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="font-semibold text-sm sm:text-[15px] text-foreground truncate">
+                          {customer.name}
+                        </h3>
+                        {customer.is_employee && (
+                          <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
+                            Empleado
+                          </Badge>
+                        )}
+                        {isOverdue && (
+                          <Badge variant="destructive" className="h-5 px-1.5 text-[10px] font-medium">
+                            En mora
+                          </Badge>
+                        )}
+                        {!isOverdue && creditPercentage >= 80 && (
+                          <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-medium border-amber-500/40 text-amber-500">
+                            Crédito alto
+                          </Badge>
+                        )}
                       </div>
 
-                      <div className="flex gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleCredit(customer)}
-                        >
-                          <CreditCard className="h-4 w-4 mr-1" />
-                          Crédito
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleEdit(customer)}
-                          title="Editar Cliente"
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-red-500 hover:text-red-700 hover:bg-red-50"
-                          onClick={() => handleDelete(customer)}
-                          title="Eliminar Cliente"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                      {/* Solo mostrar datos reales que existan (sin N/A) */}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
+                        {customer.phone && (
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <Phone className="h-3 w-3 opacity-70 shrink-0" />
+                            {customer.phone}
+                          </span>
+                        )}
+                        {customer.rnc && (
+                          <span className="tabular-nums">RNC {customer.rnc}</span>
+                        )}
+                        {customer.email && (
+                          <span className="truncate max-w-[180px]">{customer.email}</span>
+                        )}
+                        {!customer.phone && !customer.rnc && !customer.email && (
+                          <span className="text-muted-foreground/60">Sin contacto registrado</span>
+                        )}
                       </div>
+
+                      {customer.address && (
+                        <p className="mt-0.5 text-[11px] text-muted-foreground/80 truncate">
+                          {customer.address}
+                        </p>
+                      )}
                     </div>
                   </div>
-                </CardContent>
-              </Card>
+
+                  {/* Acciones discretas arriba a la derecha */}
+                  <div className="flex items-center gap-0.5 shrink-0 -mr-1 -mt-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground"
+                      onClick={() => handleEdit(customer)}
+                      title="Editar cliente"
+                    >
+                      <Edit className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                      onClick={() => handleDelete(customer)}
+                      title="Eliminar cliente"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Fila 2: Deuda y progreso limpio */}
+                <div className="rounded-lg bg-muted/25 border border-border/50 px-3 py-2.5 space-y-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex items-baseline gap-1.5 min-w-0">
+                      <span className="text-[11px] text-muted-foreground font-medium">Deuda</span>
+                      <span
+                        className={cn(
+                          'text-base font-bold tabular-nums tracking-tight',
+                          creditUsed > 0 ? 'text-red-500' : 'text-emerald-500'
+                        )}
+                      >
+                        ${creditUsed.toLocaleString()}
+                      </span>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {creditLimit > 0 ? `/ $${creditLimit.toLocaleString()}` : '· Sin límite'}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-muted-foreground tabular-nums shrink-0">
+                      {customer.credit_due_date && creditUsed > 0
+                        ? `Vence ${new Date(customer.credit_due_date).toLocaleDateString()}`
+                        : (customer.total_purchases || 0) > 0
+                          ? `Compras: $${(customer.total_purchases || 0).toLocaleString()}`
+                          : customer.last_purchase_date
+                            ? new Date(customer.last_purchase_date).toLocaleDateString()
+                            : null}
+                    </div>
+                  </div>
+
+                  {(creditLimit > 0 || creditUsed > 0) && (
+                    <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className={cn(
+                          'h-full rounded-full transition-all duration-300',
+                          creditLimit > 0 && creditPercentage < 60
+                            ? 'bg-emerald-500'
+                            : creditLimit > 0 && creditPercentage < 80
+                              ? 'bg-amber-500'
+                              : 'bg-red-500'
+                        )}
+                        style={{
+                          width: `${creditLimit > 0 ? Math.min(creditPercentage, 100) : 100}%`
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Fila 3: Puntos, código POS y botón de Crédito */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                    {loyaltyPoints > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/10 border border-amber-500/20 text-xs font-semibold text-amber-500 tabular-nums">
+                        <Star className="h-3 w-3 fill-amber-500 text-amber-500 shrink-0" />
+                        {loyaltyPoints} pts
+                      </span>
+                    )}
+
+                    {customer.validation_code && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(customer.validation_code!);
+                          toast({
+                            title: 'Código copiado',
+                            description: 'Código POS copiado al portapapeles.',
+                          });
+                        }}
+                        title="Copiar código POS para puntos"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted border border-border/60 text-xs font-mono font-semibold text-foreground transition-colors cursor-pointer"
+                      >
+                        <span>{customer.validation_code}</span>
+                        <Copy className="h-3 w-3 text-muted-foreground" />
+                      </button>
+                    )}
+                  </div>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleCredit(customer)}
+                    className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 border-border/70 ml-auto"
+                  >
+                    <CreditCard className="h-3.5 w-3.5" />
+                    Crédito
+                  </Button>
+                </div>
+              </div>
             );
           })
         )}
