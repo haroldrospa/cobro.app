@@ -525,16 +525,16 @@ const QuickNotesSection: React.FC = () => {
                         </div>
 
                         {/* Amount, Date & Submit Row */}
-                        <div className="flex items-center gap-1.5">
-                            <div className="relative flex-1 min-w-0">
-                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs font-semibold">$</span>
+                        <div className="flex items-center gap-1">
+                            <div className="relative flex-1 min-w-[78px]">
+                                <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-[11px] font-semibold pointer-events-none">$</span>
                                 <Input
                                     type="number"
                                     placeholder="0.00"
                                     value={amount}
                                     onChange={(e) => setAmount(e.target.value)}
                                     onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }}
-                                    className="h-8 text-xs bg-background pl-6 pr-2 rounded-lg border-border/60 font-semibold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none w-full"
+                                    className="h-8 text-xs bg-background pl-5 pr-1.5 rounded-lg border-border/60 font-semibold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none w-full"
                                 />
                             </div>
 
@@ -543,11 +543,11 @@ const QuickNotesSection: React.FC = () => {
                                     <Button
                                         variant="outline"
                                         className={cn(
-                                            "h-8 text-xs px-2.5 rounded-lg bg-background border-border/60 shrink-0 font-medium gap-1.5",
+                                            "h-8 text-[11px] px-2 rounded-lg bg-background border-border/60 shrink-0 font-medium gap-1",
                                             !date && "text-muted-foreground"
                                         )}
                                     >
-                                        <CalendarIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                        <CalendarIcon className="h-3 w-3 text-muted-foreground shrink-0" />
                                         <span>{date ? format(date, "dd/MM", { locale: es }) : "Fecha"}</span>
                                     </Button>
                                 </PopoverTrigger>
@@ -564,7 +564,7 @@ const QuickNotesSection: React.FC = () => {
 
                             <Button 
                                 size="sm" 
-                                className="h-8 px-3 shrink-0 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold gap-1 shadow-sm transition-all" 
+                                className="h-8 px-2.5 shrink-0 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold gap-1 shadow-sm transition-all" 
                                 onClick={handleAdd}
                                 disabled={isAdding || isLoading}
                                 title="Agregar pendiente"
@@ -577,8 +577,8 @@ const QuickNotesSection: React.FC = () => {
 
                     {/* Notes List */}
                     <div className={cn(
-                        notes.length > 0 || isLoading ? "max-h-48 overflow-y-auto" : "h-0 overflow-hidden",
-                        "w-full pr-0.5 space-y-1.5 scrollbar-thin"
+                        notes.length > 0 || isLoading ? "max-h-60 overflow-y-auto no-scrollbar" : "h-0 overflow-hidden",
+                        "w-full space-y-1.5"
                     )}>
                         {isLoading && (
                             <div className="flex items-center justify-center py-4">
@@ -589,12 +589,16 @@ const QuickNotesSection: React.FC = () => {
                             const today = format(new Date(), 'yyyy-MM-dd');
                             const isToday = note.dueDate === today;
                             const isOverdue = note.dueDate < today;
+                            const showSupplierBadge = Boolean(
+                                note.supplier_name &&
+                                note.supplier_name.trim().toLowerCase() !== (note.name || '').trim().toLowerCase()
+                            );
 
                             return (
                                 <div 
                                     key={note.id} 
                                     className={cn(
-                                        "group flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-all text-xs",
+                                        "group flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all text-xs",
                                         isOverdue
                                             ? "bg-rose-500/[0.08] dark:bg-rose-950/30 border-rose-500/40 hover:border-rose-500/60"
                                             : isToday
@@ -614,22 +618,19 @@ const QuickNotesSection: React.FC = () => {
                                                     Hoy
                                                 </span>
                                             )}
-                                            <span className="font-semibold text-foreground truncate">{note.name}</span>
+                                            <span className="font-semibold text-foreground truncate" title={note.name}>{note.name}</span>
                                         </div>
 
-                                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground min-w-0">
                                             <span className="flex items-center gap-1 shrink-0">
                                                 <CalendarIcon className="h-3 w-3 opacity-70" />
                                                 {formatSafe(note.dueDate, 'dd/MM/yyyy')}
                                             </span>
-                                            {note.supplier_name && (
-                                                <>
-                                                    <span className="opacity-40">•</span>
-                                                    <span className="inline-flex items-center gap-1 text-[10px] bg-muted/60 text-muted-foreground px-1.5 py-0.5 rounded-md border border-border/30 max-w-[130px] truncate">
-                                                        <Building2 className="h-2.5 w-2.5 opacity-70 shrink-0" />
-                                                        <span className="truncate">{note.supplier_name}</span>
-                                                    </span>
-                                                </>
+                                            {showSupplierBadge && (
+                                                <span className="inline-flex items-center gap-1 text-[10px] bg-muted/60 text-muted-foreground px-1.5 py-0.5 rounded-md border border-border/30 max-w-full min-w-0">
+                                                    <Building2 className="h-2.5 w-2.5 opacity-70 shrink-0" />
+                                                    <span className="truncate">{note.supplier_name}</span>
+                                                </span>
                                             )}
                                         </div>
                                     </div>

@@ -371,7 +371,7 @@ const MobileProductSearch = React.forwardRef<MobileProductSearchHandle, MobilePr
       {/* ── PREMIUM EBONY & EMERALD SEARCH BAR ── */}
       <div className="px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 mobile-landscape:pt-1.5 mobile-landscape:pb-1.5 space-y-2 mobile-landscape:space-y-0 mobile-landscape:flex mobile-landscape:items-center mobile-landscape:gap-2 bg-card border-b border-emerald-500/10 sticky top-0 z-40 shrink-0">
         {/* Top Header Section: Menu, Profile, Actions */}
-        <div className="flex items-center justify-between mobile-landscape:contents">
+        <div className="flex items-center justify-between gap-1.5 min-w-0 mobile-landscape:contents">
           <div className="flex items-center gap-2 shrink-0">
             {menuButton && <div className="shrink-0">{menuButton}</div>}
             {companyLogo && (
@@ -391,13 +391,13 @@ const MobileProductSearch = React.forwardRef<MobileProductSearchHandle, MobilePr
             )}
           </div>
 
-          <div className="flex items-center gap-1 shrink-0 mobile-landscape:order-last">
-            {actionButton && <div className="flex shrink-0 mr-1">{actionButton}</div>}
+          <div className="flex items-center gap-1 min-w-0 flex-1 justify-end overflow-x-auto no-scrollbar mobile-landscape:flex-none mobile-landscape:order-last">
+            {actionButton && <div className="flex items-center shrink-0">{actionButton}</div>}
             {onRefresh && (
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-9 w-9 mobile-landscape:h-8 mobile-landscape:w-8 text-muted-foreground hover:bg-emerald-500/10 hover:text-emerald-500 rounded-xl transition-colors"
+                className="h-9 w-9 mobile-landscape:h-8 mobile-landscape:w-8 shrink-0 text-muted-foreground hover:bg-emerald-500/10 hover:text-emerald-500 rounded-xl transition-colors"
                 onClick={onRefresh}
                 disabled={isLoading}
               >
@@ -406,7 +406,7 @@ const MobileProductSearch = React.forwardRef<MobileProductSearchHandle, MobilePr
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-9 w-9 mobile-landscape:h-8 mobile-landscape:w-8 rounded-xl hover:bg-muted text-muted-foreground">
+                <Button variant="ghost" size="icon" className="h-9 w-9 mobile-landscape:h-8 mobile-landscape:w-8 shrink-0 rounded-xl hover:bg-muted text-muted-foreground">
                   <Settings2 className="h-4 w-4 mobile-landscape:h-3.5 mobile-landscape:w-3.5" />
                 </Button>
               </DropdownMenuTrigger>
@@ -717,6 +717,10 @@ const ProductCard = React.memo<ProductCardProps>(function ProductCard({
   onUpdateQuantity,
   onQuantityClick,
 }) {
+  const [imgError, setImgError] = useState(false);
+  React.useEffect(() => {
+    setImgError(false);
+  }, [product.image_url]);
   const outOfStock = product.track_inventory !== false && (product.stock || 0) <= 0;
 
   return (
@@ -754,12 +758,13 @@ const ProductCard = React.memo<ProductCardProps>(function ProductCard({
           ? "w-12 h-12 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl ml-3 mobile-landscape:ml-2"
           : "aspect-square mobile-landscape:aspect-[16/10] mobile-landscape:h-20 w-full border-b border-border"
       )}>
-        {product.image_url ? (
+        {product.image_url && !imgError ? (
           <img
             src={product.image_url}
             alt={product.name}
             loading="lazy"
             decoding="async"
+            onError={() => setImgError(true)}
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (

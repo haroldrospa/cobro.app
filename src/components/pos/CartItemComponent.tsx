@@ -245,7 +245,7 @@ const CartItemComponent: React.FC<CartItemComponentProps> = ({
       {/* Editor de descuento inline */}
       {isEditingDiscount && onUpdateDiscount && (
         <div className="mt-1 animate-in fade-in slide-in-from-top-1 duration-150">
-          <div className="flex items-center gap-1.5 bg-muted/35 dark:bg-white/[0.03] p-1 rounded-lg border border-border/60">
+          <div className="flex items-center gap-1.5 bg-muted/35 dark:bg-white/[0.03] p-1 rounded-lg border border-border/60 w-full max-w-xs min-w-0 overflow-hidden">
             {/* Toggle segmentado % / $ */}
             <div className="flex items-center bg-muted/80 dark:bg-white/[0.05] rounded-md p-0.5 border border-border/40 shrink-0">
               <button
@@ -279,6 +279,7 @@ const CartItemComponent: React.FC<CartItemComponentProps> = ({
             {/* Input numérico limpio sin flechas nativas */}
             <input
               type="text"
+              size={1}
               inputMode="decimal"
               value={tempDiscountValue}
               onChange={(e) => {
@@ -296,7 +297,7 @@ const CartItemComponent: React.FC<CartItemComponentProps> = ({
                 }
               }}
               placeholder={tempDiscountType === 'percentage' ? '0 %' : '0.00'}
-              className="flex-1 min-w-0 h-7 px-2 text-xs font-semibold tabular-nums bg-background/90 text-foreground border border-border/60 rounded-md focus:outline-none focus:border-emerald-500/70 transition-colors placeholder:text-muted-foreground/50"
+              className="w-0 flex-1 min-w-0 h-7 px-2 text-xs font-semibold tabular-nums bg-background/90 text-foreground border border-border/60 rounded-md focus:outline-none focus:border-emerald-500/70 transition-colors placeholder:text-muted-foreground/50"
               autoFocus
             />
 

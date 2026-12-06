@@ -276,7 +276,7 @@ const MobileCartItem: React.FC<MobileCartItemProps> = ({
                     {(isEditingDiscount || (item.discount && item.discount.value > 0)) && (
                         <div className="p-2 pt-0 animate-in fade-in slide-in-from-top-1 duration-150">
                             {isEditingDiscount ? (
-                                <div className="flex items-center gap-1.5 bg-muted/35 dark:bg-white/[0.03] p-1.5 rounded-xl border border-border/60">
+                                <div className="flex items-center gap-1.5 bg-muted/35 dark:bg-white/[0.03] p-1 rounded-xl border border-border/60 w-full min-w-0 overflow-hidden">
                                     {/* Toggle segmentado % / $ */}
                                     <div className="flex items-center bg-muted/80 dark:bg-white/[0.05] rounded-lg p-0.5 border border-border/40 shrink-0">
                                         <button
@@ -308,6 +308,7 @@ const MobileCartItem: React.FC<MobileCartItemProps> = ({
                                     {/* Input numérico limpio */}
                                     <input
                                         type="text"
+                                        size={1}
                                         inputMode="decimal"
                                         value={tempDiscountValue}
                                         onChange={(e) => {
@@ -325,7 +326,7 @@ const MobileCartItem: React.FC<MobileCartItemProps> = ({
                                             }
                                         }}
                                         placeholder={tempDiscountType === 'percentage' ? '0 %' : '0.00'}
-                                        className="flex-1 min-w-0 h-8 px-2.5 text-xs font-semibold tabular-nums bg-background/90 text-foreground border border-border/60 rounded-lg focus:outline-none focus:border-emerald-500/70 transition-colors placeholder:text-muted-foreground/50"
+                                        className="w-0 flex-1 min-w-0 h-8 px-2 text-xs font-semibold tabular-nums bg-background/90 text-foreground border border-border/60 rounded-lg focus:outline-none focus:border-emerald-500/70 transition-colors placeholder:text-muted-foreground/50"
                                         autoFocus
                                     />
 
@@ -335,7 +336,7 @@ const MobileCartItem: React.FC<MobileCartItemProps> = ({
                                             type="button"
                                             onClick={handleRemoveDiscount}
                                             title="Quitar descuento"
-                                            className="h-8 w-8 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 flex items-center justify-center shrink-0 transition-colors"
+                                            className="h-8 w-7 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 flex items-center justify-center shrink-0 transition-colors"
                                         >
                                             <Trash2 className="h-3.5 w-3.5" />
                                         </button>
@@ -345,7 +346,7 @@ const MobileCartItem: React.FC<MobileCartItemProps> = ({
                                     <button
                                         type="button"
                                         onClick={handleApplyDiscount}
-                                        className="h-8 px-2.5 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold rounded-lg text-xs flex items-center gap-1 shrink-0 transition-all active:scale-95"
+                                        className="h-8 px-2 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold rounded-lg text-[11px] flex items-center gap-1 shrink-0 transition-all active:scale-95"
                                     >
                                         <Check className="h-3.5 w-3.5 stroke-[2.5]" />
                                         <span>Aplicar</span>
@@ -356,7 +357,7 @@ const MobileCartItem: React.FC<MobileCartItemProps> = ({
                                         type="button"
                                         onClick={() => setIsEditingDiscount(false)}
                                         title="Cancelar"
-                                        className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/80 flex items-center justify-center shrink-0 transition-colors"
+                                        className="h-8 w-7 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/80 flex items-center justify-center shrink-0 transition-colors"
                                     >
                                         <X className="h-3.5 w-3.5" />
                                     </button>

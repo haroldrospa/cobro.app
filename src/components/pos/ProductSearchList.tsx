@@ -70,6 +70,11 @@ const ProductItem = React.memo<ProductItemProps>(({
   matchedBundle,
   isAdaptive = false
 }) => {
+  const [imgError, setImgError] = useState(false);
+  useEffect(() => {
+    setImgError(false);
+  }, [product.image_url]);
+
   const hasRecipeStock = recipeAvailability?.has(product.id);
   const avail = hasRecipeStock ? recipeAvailability.get(product.id)! : 0;
   const isOutOfStock = hasRecipeStock 
@@ -114,11 +119,12 @@ const ProductItem = React.memo<ProductItemProps>(({
             : "aspect-[4/3] w-full bg-secondary/20",
         !product.image_url && "bg-muted/15"
       )}>
-        {product.image_url ? (
+        {product.image_url && !imgError ? (
           <img
             src={product.image_url}
             alt={product.name}
             loading="lazy"
+            onError={() => setImgError(true)}
             className="w-full h-full object-cover"
           />
         ) : (
@@ -233,16 +239,16 @@ const ProductItem = React.memo<ProductItemProps>(({
 
         {/* Right/Bottom: Price & Stock Badge */}
         <div className={cn(
-          "flex items-center shrink-0",
+          "flex items-center shrink-0 min-w-0",
           viewMode === 'list' 
             ? "flex-col items-end gap-1" 
             : isAdaptive 
-              ? "justify-between mt-auto pt-0.5" 
-              : "justify-between mt-auto pt-1"
+              ? "justify-between gap-1 mt-auto pt-0.5 w-full" 
+              : "justify-between gap-1.5 mt-auto pt-1 w-full"
         )}>
-          {viewMode === 'grid' && (
+          {viewMode === 'grid' && (!isAdaptive || matchedBundle) && (
             <span className={cn(
-              "text-muted-foreground font-medium uppercase tracking-wider opacity-60",
+              "text-muted-foreground font-medium uppercase tracking-wider opacity-60 shrink-0",
               isAdaptive ? "text-[8px] sm:text-[9px]" : "text-[10px]"
             )}>
               {matchedBundle ? 'Paquete' : 'Precio'}
@@ -250,8 +256,8 @@ const ProductItem = React.memo<ProductItemProps>(({
           )}
 
           <div className={cn(
-            "font-bold text-primary leading-none flex items-center gap-1",
-            isAdaptive ? "text-xs sm:text-sm" : "text-xs sm:text-sm md:text-base"
+            "font-bold text-primary leading-none flex items-center gap-1 tabular-nums min-w-0 truncate",
+            isAdaptive ? "text-[11px] sm:text-xs" : "text-xs sm:text-sm md:text-base"
           )}>
             {(() => {
               let displayPrice = product.price || 0;
