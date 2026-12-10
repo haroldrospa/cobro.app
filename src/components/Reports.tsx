@@ -95,6 +95,7 @@ import { generateStatementPDF } from '@/utils/statementPdfGenerator';
 import { useInvoiceTypes } from '@/hooks/useInvoiceTypes';
 import { supabase } from '@/integrations/supabase/client';
 import appLogo from '@/assets/cobro-logo.png';
+import { ProductsSoldAnalytics, SoldProductStat } from '@/components/reports/ProductsSoldAnalytics';
 
 // --- CONFIGURATION ---
 const REPORT_TYPES = [
@@ -230,6 +231,8 @@ const Reports = () => {
     setFilterUser('all');
     setFilterInvoiceType('all');
     setInvoiceTableSearch('');
+    setCategorySearch('all');
+    setProductSearch('');
     setCurrentPage(1);
     setDateRange({
       from: startOfDay(new Date()),
@@ -494,8 +497,22 @@ const Reports = () => {
   }, [filteredSales, productsMap]);
 
   // --- Productos Vendidos ---
-  const soldProductsData = useMemo(() => {
-    const map: Record<string, { name: string; quantity: number; revenue: number; cost: number; profit: number; category: string; categoryId: string }> = {};
+  const soldProductsData = useMemo<SoldProductStat[]>(() => {
+    const map: Record<
+      string,
+      {
+        id: string;
+        name: string;
+        quantity: number;
+        revenue: number;
+        cost: number;
+        profit: number;
+        hasCost: boolean;
+        saleIds: Set<string>;
+        category: string;
+        categoryId: string;
+      }
+    > = {};
 
     filteredSales.forEach(sale => {
       (sale.sale_items || []).forEach((item: any) => {
@@ -504,19 +521,50 @@ const Reports = () => {
         const product = productsMap.get(item.product_id);
         const catName = product ? (categoriesMap.get(product.category_id)?.name || 'Sin categoría') : 'Sin categoría';
         const catId = product?.category_id || 'none';
-        const itemCost = product?.is_variable_price
-          ? ((product.cost || 0) / 100) * (item.total || 0)
-          : (product?.cost || 0) * (item.quantity || 0);
-        const itemRevenue = item.total || 0;
-        if (!map[key]) map[key] = { name, quantity: 0, revenue: 0, cost: 0, profit: 0, category: catName, categoryId: catId };
+        const productCost = product?.cost ?? item.product?.cost ?? 0;
+        const isVariablePrice = product?.is_variable_price ?? item.product?.is_variable_price ?? false;
+        const itemRevenue = item.total ?? ((item.quantity || 0) * (item.unit_price || 0));
+        const itemCost = isVariablePrice
+          ? (productCost / 100) * itemRevenue
+          : productCost * (item.quantity || 0);
+        if (!map[key]) {
+          map[key] = {
+            id: key,
+            name,
+            quantity: 0,
+            revenue: 0,
+            cost: 0,
+            profit: 0,
+            hasCost: productCost > 0,
+            saleIds: new Set<string>(),
+            category: catName,
+            categoryId: catId,
+          };
+        }
         map[key].quantity += item.quantity || 0;
         map[key].revenue += itemRevenue;
         map[key].cost += itemCost;
         map[key].profit += itemRevenue - itemCost;
+        if (productCost > 0) map[key].hasCost = true;
+        if (sale.id) map[key].saleIds.add(sale.id);
       });
     });
 
     return Object.values(map)
+      .map(entry => ({
+        id: entry.id,
+        name: entry.name,
+        quantity: entry.quantity,
+        revenue: entry.revenue,
+        cost: entry.cost,
+        profit: entry.profit,
+        margin: entry.revenue > 0 ? (entry.profit / entry.revenue) * 100 : 0,
+        avgPrice: entry.quantity > 0 ? entry.revenue / entry.quantity : 0,
+        salesCount: entry.saleIds.size,
+        hasCost: entry.hasCost,
+        category: entry.category,
+        categoryId: entry.categoryId,
+      }))
       .sort((a, b) => b.quantity - a.quantity);
   }, [filteredSales, productsMap, categoriesMap]);
 
@@ -697,15 +745,19 @@ const Reports = () => {
 
           body.push(['', '', 'TOTAL', totalQty.toString(), '', `$${totalRev.toLocaleString('en-US', { minimumFractionDigits: 2 })}`]);
         } else {
-          head = [['Producto', 'Categoría', 'Cant.', 'Ingresos']];
+          head = [['Producto', 'Categoría', 'Cant.', 'Ingresos', 'Ganancia Est.']];
           const query = productSearch.trim().toLowerCase();
-          const rankingList = query ? soldProductsData.filter(p => p.name.toLowerCase().includes(query)) : soldProductsData;
+          const rankingList = soldProductsData
+            .filter(p => categorySearch === 'all' || p.category === categorySearch)
+            .filter(p => !query || p.name.toLowerCase().includes(query) || p.category.toLowerCase().includes(query))
+            .sort((a, b) => b[productSortBy] - a[productSortBy]);
           rankingList.forEach(p => {
             body.push([
               p.name,
               p.category,
               p.quantity.toString(),
-              `$${p.revenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+              `$${p.revenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+              `$${p.profit.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
             ]);
           });
         }
@@ -1207,12 +1259,18 @@ const Reports = () => {
         fileName = `ventas-producto-${selectedProd.name.replace(/[^a-z0-9]/gi, '_')}`;
       } else {
         const query = productSearch.trim().toLowerCase();
-        const rankingList = query ? soldProductsData.filter(p => p.name.toLowerCase().includes(query)) : soldProductsData;
+        const rankingList = soldProductsData
+          .filter(p => categorySearch === 'all' || p.category === categorySearch)
+          .filter(p => !query || p.name.toLowerCase().includes(query) || p.category.toLowerCase().includes(query))
+          .sort((a, b) => b[productSortBy] - a[productSortBy]);
         data = rankingList.map(p => ({
           Producto: p.name,
           Categoria: p.category,
           Unidades_Vendidas: p.quantity,
-          Ingresos_Ventas: p.revenue
+          Ingresos_Ventas: p.revenue,
+          Ganancia_Estimada: p.profit,
+          Margen_Porcentaje: p.hasCost ? Number(p.margin.toFixed(2)) : 0,
+          Facturas: p.salesCount,
         }));
         fileName = `ranking-productos-vendidos`;
       }
@@ -2441,13 +2499,6 @@ const Reports = () => {
         );
 
       case 'products-sold': {
-        const query = productSearch.trim().toLowerCase();
-        
-        let rankingList = soldProductsData;
-        if (query) {
-          rankingList = rankingList.filter(p => p.name.toLowerCase().includes(query));
-        }
-
         const selectedProd = products.find(p => selectedProducts.includes(p.id));
 
         let totalQty = 0;
@@ -2481,94 +2532,34 @@ const Reports = () => {
           });
         }
 
+        const handleSelectSoldProduct = (item: SoldProductStat) => {
+          const foundById = productsMap.get(item.id);
+          if (foundById) {
+            setSelectedProducts([foundById.id]);
+            setProductSearch('');
+            return;
+          }
+          const foundByName = products.find(prod => prod.name === item.name || prod.id === item.id);
+          if (foundByName) {
+            setSelectedProducts([foundByName.id]);
+            setProductSearch('');
+          }
+        };
+
         return (
           <div className="space-y-5 animate-in fade-in duration-500">
             {!selectedProd ? (
-              <Card className="border-primary/20">
-                <CardHeader className="pb-3 flex flex-row items-center justify-between">
-                  <div>
-                    <CardTitle>Ranking de Productos Más Vendidos</CardTitle>
-                    <CardDescription>Resumen de los productos con mayor número de ventas en este rango de fechas.</CardDescription>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="relative">
-                    <div className="relative flex items-center">
-                      <Package className="absolute left-3 h-4 w-4 text-muted-foreground" />
-                      <Input
-                        className="pl-9 h-12 text-base"
-                        placeholder="Buscar en el ranking por nombre de producto..."
-                        value={productSearch}
-                        onChange={e => setProductSearch(e.target.value)}
-                      />
-                      {productSearch && (
-                        <button 
-                          onClick={() => setProductSearch('')}
-                          className="absolute right-3 p-1 hover:bg-muted rounded-full"
-                        >
-                          <XCircle className="h-4 w-4 text-muted-foreground" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  
-                  <div className="border rounded-xl bg-card overflow-hidden">
-                    <ScrollArea className="h-[500px]">
-                      <div className="overflow-x-auto w-full">
-                        <Table className="min-w-full">
-                          <TableHeader className="sticky top-0 bg-background z-20 shadow-sm border-b">
-                            <TableRow>
-                              <TableHead className="font-bold whitespace-nowrap">Producto</TableHead>
-                              <TableHead className="font-bold whitespace-nowrap">Categoría</TableHead>
-                              <TableHead className="text-right font-bold whitespace-nowrap">Unidades Vendidas</TableHead>
-                              <TableHead className="text-right font-bold pr-6 whitespace-nowrap">Ingresos Generados</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {rankingList.length === 0 ? (
-                              <TableRow>
-                                <TableCell colSpan={4} className="h-32 text-center text-muted-foreground">
-                                  No se encontraron productos vendidos con los filtros actuales.
-                                </TableCell>
-                              </TableRow>
-                            ) : (
-                              rankingList.map((p, idx) => {
-                                const productDoc = products.find(prod => prod.name === p.name || prod.id === p.name);
-                                return (
-                                  <TableRow 
-                                    key={idx} 
-                                    className="hover:bg-muted/30 transition-colors cursor-pointer"
-                                    onClick={() => {
-                                      if (productDoc) {
-                                        setSelectedProducts([productDoc.id]);
-                                        setProductSearch('');
-                                      } else {
-                                        const foundByName = products.find(prod => prod.name === p.name);
-                                        if (foundByName) {
-                                           setSelectedProducts([foundByName.id]);
-                                           setProductSearch('');
-                                        }
-                                      }
-                                    }}
-                                    title="Haz clic para ver el historial de ventas"
-                                  >
-                                    <TableCell className="font-semibold text-primary max-w-[160px] sm:max-w-none truncate" title={p.name}>{p.name}</TableCell>
-                                    <TableCell className="text-xs text-muted-foreground uppercase whitespace-nowrap">{p.category}</TableCell>
-                                    <TableCell className="text-right font-black text-emerald-600 whitespace-nowrap">{p.quantity}</TableCell>
-                                    <TableCell className="text-right font-bold pr-6 whitespace-nowrap">
-                                      ${p.revenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                                    </TableCell>
-                                  </TableRow>
-                                );
-                              })
-                            )}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    </ScrollArea>
-                  </div>
-                </CardContent>
-              </Card>
+              <ProductsSoldAnalytics
+                data={soldProductsData}
+                isLoading={isFetchingSales}
+                productSearch={productSearch}
+                onProductSearchChange={setProductSearch}
+                categoryFilter={categorySearch}
+                onCategoryFilterChange={setCategorySearch}
+                sortBy={productSortBy}
+                onSortByChange={setProductSortBy}
+                onSelectProduct={handleSelectSoldProduct}
+              />
             ) : (
               <Card className="border-primary/20">
                 <CardHeader className="p-4 sm:p-6 pb-3 border-b bg-muted/10 mb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
