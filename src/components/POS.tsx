@@ -4637,21 +4637,19 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
       <SheetContent
         side="left"
         hideCloseButton
-        className="w-[84vw] max-w-[320px] sm:w-[320px] h-[100dvh] p-0 flex flex-col gap-0 overflow-hidden bg-background border-r border-border/60 dark:border-white/[0.08] shadow-2xl"
+        className="w-[80vw] max-w-[268px] sm:w-[268px] h-[100dvh] p-0 flex flex-col gap-0 overflow-hidden bg-background border-r border-border/50 shadow-xl"
       >
-        {/* Cabecera fija con usuario y estado de caja */}
-        <div className="shrink-0 pt-[max(1.125rem,env(safe-area-inset-top))] pl-[max(1.125rem,env(safe-area-inset-left))] pr-4 pb-3.5 mobile-landscape:pt-[max(0.625rem,env(safe-area-inset-top))] mobile-landscape:pb-2.5 border-b border-border/50 dark:border-white/[0.07] bg-muted/20 dark:bg-white/[0.015]">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0">
-                <Store className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400" />
-              </div>
+        {/* Cabecera minimalista */}
+        <div className="shrink-0 pt-[max(1rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-3 pb-3 mobile-landscape:pt-[max(0.625rem,env(safe-area-inset-top))] mobile-landscape:pb-2 border-b border-border/40">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Store className="h-4 w-4 text-primary shrink-0" />
               <div className="flex flex-col min-w-0">
-                <SheetTitle className="text-[15px] font-bold leading-tight text-foreground truncate">
+                <SheetTitle className="text-sm font-semibold leading-tight text-foreground truncate">
                   Menú POS
                 </SheetTitle>
                 {userName && (
-                  <span className="text-[11.5px] text-muted-foreground truncate mt-0.5">
+                  <span className="text-[11px] text-muted-foreground truncate mt-0.5">
                     {userName}
                   </span>
                 )}
@@ -4661,7 +4659,7 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
               <button
                 type="button"
                 aria-label="Cerrar menú"
-                className="h-8 w-8 rounded-full bg-muted/70 hover:bg-muted dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-muted-foreground hover:text-foreground flex items-center justify-center transition-all active:scale-95 shrink-0"
+                className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 flex items-center justify-center transition-colors shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -4669,36 +4667,29 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
           </div>
 
           {!isWaiter && (
-            <div className="mt-2.5 flex items-center">
+            <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border",
-                  activeSession
-                    ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400"
-                    : "bg-amber-500/10 border-amber-500/25 text-amber-600 dark:text-amber-400"
+                  "h-1.5 w-1.5 rounded-full",
+                  activeSession ? "bg-emerald-500" : "bg-amber-500"
                 )}
-              >
-                <span
-                  className={cn(
-                    "h-1.5 w-1.5 rounded-full",
-                    activeSession ? "bg-emerald-500" : "bg-amber-500"
-                  )}
-                />
+              />
+              <span className={activeSession ? "text-primary font-medium" : "text-amber-500 font-medium"}>
                 {activeSession ? 'Caja abierta' : 'Caja cerrada'}
               </span>
             </div>
           )}
         </div>
 
-        {/* Cuerpo desplazable de arriba a abajo, organizado por secciones */}
-        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-3.5 pl-[max(0.875rem,env(safe-area-inset-left))] pr-3.5 flex flex-col gap-4 mobile-landscape:py-2.5 mobile-landscape:gap-3">
+        {/* Navegación limpia por secciones */}
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-3 pl-[max(0.75rem,env(safe-area-inset-left))] pr-3 flex flex-col gap-4 mobile-landscape:py-2 mobile-landscape:gap-2.5">
           {/* 1. Navegación principal */}
           {navigationItems.length > 0 && (
-            <section className="flex flex-col gap-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground/75 px-2">
+            <section className="flex flex-col gap-1">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/60 px-2.5 pb-0.5">
                 Navegación
               </span>
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-0.5">
                 {navigationItems.map(item => {
                   const Icon = item.icon;
                   return (
@@ -4706,15 +4697,12 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
                       <button
                         type="button"
                         onClick={() => onNavigate(item.href)}
-                        className="w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-xl flex items-center gap-3 border border-transparent hover:border-border/60 dark:hover:border-white/[0.08] bg-transparent hover:bg-muted/60 dark:hover:bg-white/[0.05] text-foreground transition-all active:scale-[0.985] group text-left select-none"
+                        className="w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-lg flex items-center gap-2.5 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors group text-left select-none"
                       >
-                        <span className="h-8 w-8 rounded-lg bg-muted/70 dark:bg-white/[0.05] border border-border/50 dark:border-white/[0.06] flex items-center justify-center shrink-0 group-hover:bg-emerald-500/10 group-hover:border-emerald-500/25 transition-colors">
-                          <Icon className="h-4 w-4 text-muted-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" />
-                        </span>
-                        <span className="text-[13.5px] font-semibold truncate flex-1">
+                        <Icon className="h-4 w-4 shrink-0 text-muted-foreground/80 group-hover:text-foreground transition-colors" />
+                        <span className="text-[13px] truncate flex-1">
                           {item.name}
                         </span>
-                        <ChevronRight className="h-4 w-4 text-muted-foreground/40 group-hover:text-muted-foreground group-hover:translate-x-0.5 transition-all shrink-0" />
                       </button>
                     </SheetClose>
                   );
@@ -4725,11 +4713,11 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
 
           {/* 2. Caja y Ventas (o Salón para meseros) */}
           {cashActionItems.length > 0 && (
-            <section className="flex flex-col gap-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground/75 px-2">
+            <section className="flex flex-col gap-1">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/60 px-2.5 pb-0.5">
                 {isWaiter ? 'Salón' : 'Caja y Ventas'}
               </span>
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-0.5">
                 {cashActionItems.map((item, idx) => {
                   const isEmerald = item.tone === 'emerald';
                   const isAmber = item.tone === 'amber';
@@ -4739,53 +4727,27 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
                         type="button"
                         onClick={item.action}
                         className={cn(
-                          "w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-xl flex items-center gap-3 border transition-all active:scale-[0.985] group text-left select-none",
+                          "w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-lg flex items-center gap-2.5 transition-colors group text-left select-none",
                           isEmerald
-                            ? "bg-emerald-500/[0.09] hover:bg-emerald-500/[0.16] border-emerald-500/25"
+                            ? "text-primary bg-primary/10 hover:bg-primary/15 font-medium"
                             : isAmber
-                              ? "bg-amber-500/[0.07] hover:bg-amber-500/[0.14] border-amber-500/20"
-                              : "bg-transparent hover:bg-muted/60 dark:hover:bg-white/[0.05] border-transparent hover:border-border/60 dark:hover:border-white/[0.08]"
+                              ? "text-amber-500 hover:bg-amber-500/10 font-medium"
+                              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                         )}
                       >
-                        <span
+                        <item.icon
                           className={cn(
-                            "h-8 w-8 rounded-lg flex items-center justify-center shrink-0 border transition-colors",
+                            "h-4 w-4 shrink-0 transition-colors",
                             isEmerald
-                              ? "bg-emerald-500/15 border-emerald-500/25 text-emerald-600 dark:text-emerald-400"
+                              ? "text-primary"
                               : isAmber
-                                ? "bg-amber-500/15 border-amber-500/25 text-amber-600 dark:text-amber-400"
-                                : "bg-muted/70 dark:bg-white/[0.05] border-border/50 dark:border-white/[0.06] text-muted-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 group-hover:bg-emerald-500/10 group-hover:border-emerald-500/25"
-                          )}
-                        >
-                          <item.icon className="h-4 w-4" />
-                        </span>
-                        <div className="flex flex-col min-w-0 flex-1">
-                          <span
-                            className={cn(
-                              "text-[13.5px] leading-tight truncate",
-                              isEmerald
-                                ? "font-semibold text-emerald-700 dark:text-emerald-300"
-                                : isAmber
-                                  ? "font-semibold text-amber-700 dark:text-amber-300"
-                                  : "font-medium text-foreground"
-                            )}
-                          >
-                            {item.label}
-                          </span>
-                          <span className="text-[11px] text-muted-foreground/80 truncate mt-0.5 leading-tight">
-                            {item.description}
-                          </span>
-                        </div>
-                        <ChevronRight
-                          className={cn(
-                            "h-4 w-4 shrink-0 transition-all group-hover:translate-x-0.5",
-                            isEmerald
-                              ? "text-emerald-600/60 dark:text-emerald-400/60"
-                              : isAmber
-                                ? "text-amber-600/60 dark:text-amber-400/60"
-                                : "text-muted-foreground/40 group-hover:text-muted-foreground"
+                                ? "text-amber-500"
+                                : "text-muted-foreground/80 group-hover:text-foreground"
                           )}
                         />
+                        <span className="text-[13px] truncate flex-1">
+                          {item.label}
+                        </span>
                       </button>
                     </SheetClose>
                   );
@@ -4796,47 +4758,39 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
 
           {/* 3. Herramientas y Vista del POS */}
           {showToolsSection && (
-            <section className="flex flex-col gap-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground/75 px-2">
+            <section className="flex flex-col gap-1">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/60 px-2.5 pb-0.5">
                 Herramientas y Vista
               </span>
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-1.5">
                 {onCustomerDisplay && (
                   <SheetClose asChild>
                     <button
                       type="button"
                       onClick={onCustomerDisplay}
-                      className="w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-xl flex items-center gap-3 border bg-teal-500/[0.08] hover:bg-teal-500/[0.15] border-teal-500/25 transition-all active:scale-[0.985] group text-left select-none"
+                      className="w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-lg flex items-center gap-2.5 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors group text-left select-none"
                     >
-                      <span className="h-8 w-8 rounded-lg bg-teal-500/15 border border-teal-500/25 flex items-center justify-center shrink-0 text-teal-600 dark:text-teal-400">
-                        <Tv className="h-4 w-4" />
+                      <Tv className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="text-[13px] truncate flex-1">
+                        Visor de Clientes
                       </span>
-                      <div className="flex flex-col min-w-0 flex-1">
-                        <span className="text-[13.5px] font-semibold text-teal-700 dark:text-teal-300 leading-tight truncate">
-                          Visor de Clientes
-                        </span>
-                        <span className="text-[11px] text-muted-foreground/80 truncate mt-0.5 leading-tight">
-                          Segunda pantalla / Tablet
-                        </span>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-teal-600/60 dark:text-teal-400/60 group-hover:translate-x-0.5 transition-all shrink-0" />
                     </button>
                   </SheetClose>
                 )}
 
                 {isMobile && onLayoutModeChange && (
-                  <div className="flex flex-col gap-2.5 p-2.5 rounded-xl bg-muted/40 dark:bg-white/[0.03] border border-border/50 dark:border-white/[0.06]">
-                    <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-2 p-2.5 rounded-lg bg-muted/30 border border-border/40">
+                    <div className="flex flex-col gap-1">
                       <span className="text-[11px] font-medium text-muted-foreground px-0.5">Modo del POS</span>
-                      <div className="grid grid-cols-2 bg-background/80 dark:bg-white/[0.04] p-1 rounded-lg gap-1">
+                      <div className="grid grid-cols-2 bg-background/80 p-0.5 rounded-md gap-0.5">
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => onLayoutModeChange('classic')}
                           className={cn(
-                            "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-md transition-colors",
+                            "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-sm transition-colors",
                             layoutMode === 'classic'
-                              ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
+                              ? "bg-primary/15 text-primary font-semibold hover:bg-primary/15 hover:text-primary"
                               : "text-muted-foreground hover:text-foreground hover:bg-transparent"
                           )}
                         >
@@ -4847,9 +4801,9 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
                           variant="ghost"
                           onClick={() => onLayoutModeChange('catalog')}
                           className={cn(
-                            "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-md transition-colors",
+                            "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-sm transition-colors",
                             layoutMode === 'catalog'
-                              ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
+                              ? "bg-primary/15 text-primary font-semibold hover:bg-primary/15 hover:text-primary"
                               : "text-muted-foreground hover:text-foreground hover:bg-transparent"
                           )}
                         >
@@ -4859,17 +4813,17 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
                     </div>
 
                     {layoutMode === 'catalog' && onViewModeChange && (
-                      <div className="flex flex-col gap-1.5 pt-2 border-t border-border/40 dark:border-white/[0.06]">
+                      <div className="flex flex-col gap-1 pt-2 border-t border-border/40">
                         <span className="text-[11px] font-medium text-muted-foreground px-0.5">Vista de Catálogo</span>
-                        <div className="grid grid-cols-2 bg-background/80 dark:bg-white/[0.04] p-1 rounded-lg gap-1">
+                        <div className="grid grid-cols-2 bg-background/80 p-0.5 rounded-md gap-0.5">
                           <Button
                             size="sm"
                             variant="ghost"
                             onClick={() => onViewModeChange('list')}
                             className={cn(
-                              "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-md transition-colors",
+                              "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-sm transition-colors",
                               viewMode === 'list'
-                                ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
+                                ? "bg-primary/15 text-primary font-semibold hover:bg-primary/15 hover:text-primary"
                                 : "text-muted-foreground hover:text-foreground hover:bg-transparent"
                             )}
                           >
@@ -4880,9 +4834,9 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
                             variant="ghost"
                             onClick={() => onViewModeChange('grid')}
                             className={cn(
-                              "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-md transition-colors",
+                              "h-7 mobile-landscape:h-6 text-[11px] font-medium rounded-sm transition-colors",
                               viewMode === 'grid'
-                                ? "bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-500 hover:text-zinc-950"
+                                ? "bg-primary/15 text-primary font-semibold hover:bg-primary/15 hover:text-primary"
                                 : "text-muted-foreground hover:text-foreground hover:bg-transparent"
                             )}
                           >
@@ -4898,17 +4852,17 @@ const POSMenuButton = React.memo<POSMenuButtonProps>(function POSMenuButton({
           )}
         </div>
 
-        {/* Pie fijo al borde inferior de la pantalla */}
-        <div className="shrink-0 mt-auto p-3.5 pl-[max(0.875rem,env(safe-area-inset-left))] pb-[max(1rem,env(safe-area-inset-bottom))] mobile-landscape:py-2 border-t border-border/50 dark:border-white/[0.07] bg-muted/15 dark:bg-white/[0.015]">
+        {/* Pie discreto */}
+        <div className="shrink-0 mt-auto px-3 py-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pb-[max(0.75rem,env(safe-area-inset-bottom))] mobile-landscape:py-2 border-t border-border/40">
           <SheetClose asChild>
-            <Button
+            <button
+              type="button"
               onClick={onLogout}
-              variant="ghost"
-              className="w-full h-11 mobile-landscape:h-9 bg-red-500/10 hover:bg-red-500/15 text-red-500 dark:text-red-400 font-semibold rounded-xl border border-red-500/20 transition-colors text-sm flex items-center justify-center gap-2 active:scale-[0.98]"
+              className="w-full px-2.5 py-2 rounded-lg text-muted-foreground hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors text-[13px] font-medium flex items-center gap-2.5"
             >
-              <LogOut className="h-4 w-4" />
-              Cerrar Sesión
-            </Button>
+              <LogOut className="h-4 w-4 shrink-0" />
+              <span>Cerrar Sesión</span>
+            </button>
           </SheetClose>
         </div>
       </SheetContent>

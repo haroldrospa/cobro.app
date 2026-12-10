@@ -380,24 +380,22 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
               <SheetContent
                 side="left"
                 hideCloseButton
-                className="w-[84vw] max-w-[320px] sm:w-[320px] h-[100dvh] p-0 flex flex-col gap-0 overflow-hidden bg-background border-r border-border/60 dark:border-white/[0.08] shadow-2xl"
+                className="w-[80vw] max-w-[268px] sm:w-[268px] h-[100dvh] p-0 flex flex-col gap-0 overflow-hidden bg-background border-r border-border/50 shadow-xl"
               >
-                {/* Cabecera fija con negocio y usuario */}
-                <div className="shrink-0 pt-[max(1.125rem,env(safe-area-inset-top))] pl-[max(1.125rem,env(safe-area-inset-left))] pr-4 pb-3.5 mobile-landscape:pt-[max(0.625rem,env(safe-area-inset-top))] mobile-landscape:pb-2.5 border-b border-border/50 dark:border-white/[0.07] bg-muted/20 dark:bg-white/[0.015]">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0">
-                        <Store className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400" />
-                      </div>
+                {/* Cabecera minimalista */}
+                <div className="shrink-0 pt-[max(1rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-3 pb-3 mobile-landscape:pt-[max(0.625rem,env(safe-area-inset-top))] mobile-landscape:pb-2 border-b border-border/40">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Store className="h-4 w-4 text-primary shrink-0" />
                       <div className="flex flex-col min-w-0">
-                        <SheetTitle className="text-[15px] font-bold leading-tight text-foreground truncate">
+                        <SheetTitle className="text-sm font-semibold leading-tight text-foreground truncate">
                           {companyName || 'Menú'}
                         </SheetTitle>
                         <SheetDescription className="sr-only">
                           Menú de navegación principal
                         </SheetDescription>
                         {(profile?.full_name || profile?.email) && (
-                          <span className="text-[11.5px] text-muted-foreground truncate mt-0.5">
+                          <span className="text-[11px] text-muted-foreground truncate mt-0.5">
                             {profile.full_name || profile.email}
                           </span>
                         )}
@@ -407,7 +405,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                       <button
                         type="button"
                         aria-label="Cerrar menú"
-                        className="h-8 w-8 rounded-full bg-muted/70 hover:bg-muted dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-muted-foreground hover:text-foreground flex items-center justify-center transition-all active:scale-95 shrink-0"
+                        className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 flex items-center justify-center transition-colors shrink-0"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -415,14 +413,14 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   </div>
                 </div>
 
-                {/* Cuerpo desplazable de arriba a abajo, organizado por secciones */}
-                <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-3.5 pl-[max(0.875rem,env(safe-area-inset-left))] pr-3.5 flex flex-col gap-4 mobile-landscape:py-2.5 mobile-landscape:gap-3">
+                {/* Navegación limpia por secciones */}
+                <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-3 pl-[max(0.75rem,env(safe-area-inset-left))] pr-3 flex flex-col gap-4 mobile-landscape:py-2 mobile-landscape:gap-2.5">
                   {navigationSections.map(section => (
-                    <section key={section.title} className="flex flex-col gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground/75 px-2">
+                    <section key={section.title} className="flex flex-col gap-1">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/60 px-2.5 pb-0.5">
                         {section.title}
                       </span>
-                      <div className="flex flex-col gap-1">
+                      <div className="flex flex-col gap-0.5">
                         {section.items.map(item => {
                           const Icon = item.icon;
                           const isActive = location.pathname === item.href;
@@ -433,33 +431,23 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                 onClick={() => navigate(item.href)}
                                 onMouseEnter={() => handlePrefetch(item.href)}
                                 className={cn(
-                                  "w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-xl flex items-center gap-3 border transition-all active:scale-[0.985] group text-left select-none",
+                                  "w-full px-2.5 py-2 mobile-landscape:py-1.5 rounded-lg flex items-center gap-2.5 transition-colors group text-left select-none",
                                   isActive
-                                    ? "bg-emerald-500/[0.10] border-emerald-500/25 text-emerald-700 dark:text-emerald-300"
-                                    : "border-transparent hover:border-border/60 dark:hover:border-white/[0.08] bg-transparent hover:bg-muted/60 dark:hover:bg-white/[0.05] text-foreground"
+                                    ? "bg-primary/10 text-primary font-medium"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50 font-normal"
                                 )}
                               >
-                                <span
+                                <Icon
                                   className={cn(
-                                    "h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 transition-colors",
+                                    "h-4 w-4 shrink-0 transition-colors",
                                     isActive
-                                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-                                      : "bg-muted/70 dark:bg-white/[0.05] border-border/50 dark:border-white/[0.06] text-muted-foreground group-hover:bg-emerald-500/10 group-hover:border-emerald-500/25 group-hover:text-emerald-600 dark:group-hover:text-emerald-400"
-                                  )}
-                                >
-                                  <Icon className="h-4 w-4" />
-                                </span>
-                                <span className={cn("text-[13.5px] truncate flex-1", isActive ? "font-bold" : "font-semibold")}>
-                                  {item.name}
-                                </span>
-                                <ChevronRight
-                                  className={cn(
-                                    "h-4 w-4 shrink-0 transition-all group-hover:translate-x-0.5",
-                                    isActive
-                                      ? "text-emerald-600/70 dark:text-emerald-400/70"
-                                      : "text-muted-foreground/40 group-hover:text-muted-foreground"
+                                      ? "text-primary"
+                                      : "text-muted-foreground/80 group-hover:text-foreground"
                                   )}
                                 />
+                                <span className="text-[13px] truncate flex-1">
+                                  {item.name}
+                                </span>
                               </button>
                             </SheetClose>
                           );
@@ -469,17 +457,17 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   ))}
                 </div>
 
-                {/* Pie fijo al borde inferior de la pantalla */}
-                <div className="shrink-0 mt-auto p-3.5 pl-[max(0.875rem,env(safe-area-inset-left))] pb-[max(1rem,env(safe-area-inset-bottom))] mobile-landscape:py-2 border-t border-border/50 dark:border-white/[0.07] bg-muted/15 dark:bg-white/[0.015]">
+                {/* Pie discreto */}
+                <div className="shrink-0 mt-auto px-3 py-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pb-[max(0.75rem,env(safe-area-inset-bottom))] mobile-landscape:py-2 border-t border-border/40">
                   <SheetClose asChild>
-                    <Button
+                    <button
+                      type="button"
                       onClick={handleLogout}
-                      variant="ghost"
-                      className="w-full h-11 mobile-landscape:h-9 bg-red-500/10 hover:bg-red-500/15 text-red-500 dark:text-red-400 font-semibold rounded-xl border border-red-500/20 transition-colors text-sm flex items-center justify-center gap-2 active:scale-[0.98]"
+                      className="w-full px-2.5 py-2 rounded-lg text-muted-foreground hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors text-[13px] font-medium flex items-center gap-2.5"
                     >
-                      <LogOut className="h-4 w-4" />
-                      Cerrar Sesión
-                    </Button>
+                      <LogOut className="h-4 w-4 shrink-0" />
+                      <span>Cerrar Sesión</span>
+                    </button>
                   </SheetClose>
                 </div>
               </SheetContent>
