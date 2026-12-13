@@ -22,10 +22,11 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
-  // If we have a cached user ID, we can assume auth optimistically while verifying
+  // If we have a cached user ID, we can render optimistically while verifying auth.
+  // Keep `loading` true until checkAuth finishes so we don't prematurely redirect to /auth.
   const hasCachedUser = !!localStorage.getItem('cobro_last_user_id');
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(!hasCachedUser); // skip loading if cached
+  const [loading, setLoading] = useState(true);
   const [profileMissing, setProfileMissing] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -202,6 +203,8 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
           } catch (repairErr) {
             console.error("auto_repair_profile failed:", repairErr);
           }
+          // Preserve valid session on transient/offline profile failures so we don't kick cached users to /auth
+          setSession(session);
           // Only show missing screen if repair failed too
           if (!hasCachedUser) setProfileMissing(true);
         }

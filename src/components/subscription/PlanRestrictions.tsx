@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AlertCircle, Crown, Zap, ArrowRight } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ export const PlanRestrictionAlert: React.FC<PlanRestrictionProps> = ({
     feature,
     requiredPlan = 'pro',
 }) => {
+    const navigate = useNavigate();
     const isNative = isNativeApp();
     const planNames = {
         pro: 'Negocio',
@@ -63,7 +65,7 @@ export const PlanRestrictionAlert: React.FC<PlanRestrictionProps> = ({
 
                 {!isNative && (
                     <Button
-                        onClick={() => window.location.href = '/subscription'}
+                        onClick={() => navigate('/subscription')}
                         className="shrink-0 h-10 px-6 font-semibold shadow-sm rounded-full"
                     >
                         Actualizar Plan
@@ -80,6 +82,7 @@ export const LimitReachedAlert: React.FC<PlanRestrictionProps> = ({
     currentCount,
     limitType,
 }) => {
+    const navigate = useNavigate();
     const isNative = isNativeApp();
     const { features, getRemainingCount } = usePlanFeatures();
 
@@ -107,7 +110,7 @@ export const LimitReachedAlert: React.FC<PlanRestrictionProps> = ({
                         <Button
                             size="sm"
                             className="bg-red-600 hover:bg-red-700"
-                            onClick={() => (window.location.href = '/subscription')}
+                            onClick={() => navigate('/subscription')}
                         >
                             Actualizar Plan <ArrowRight className="ml-2 h-4 w-4" />
                         </Button>
@@ -123,6 +126,7 @@ interface PlanBadgeProps {
 }
 
 export const PlanBadge: React.FC<PlanBadgeProps> = ({ showUpgrade = false }) => {
+    const navigate = useNavigate();
     const isNative = isNativeApp();
     const { planTier, getPlanName } = usePlanFeatures();
 
@@ -149,7 +153,7 @@ export const PlanBadge: React.FC<PlanBadgeProps> = ({ showUpgrade = false }) => 
                     size="sm"
                     variant="outline"
                     className="h-6 text-xs"
-                    onClick={() => (window.location.href = '/subscription')}
+                    onClick={() => navigate('/subscription')}
                 >
                     <Crown className="h-3 w-3 mr-1" />
                     Mejorar
@@ -247,6 +251,7 @@ export const FeatureLocked: React.FC<FeatureLockedProps> = ({
     requiredPlan,
     children,
 }) => {
+    const navigate = useNavigate();
     const isNative = isNativeApp();
     const planNames = {
         pro: 'Negocio',
@@ -271,7 +276,7 @@ export const FeatureLocked: React.FC<FeatureLockedProps> = ({
                         <CardContent>
                             <Button
                                 className="w-full bg-orange-600 hover:bg-orange-700"
-                                onClick={() => (window.location.href = '/subscription')}
+                                onClick={() => navigate('/subscription')}
                             >
                                 <Crown className="mr-2 h-4 w-4" />
                                 Actualizar a {planNames[requiredPlan]}
@@ -300,6 +305,7 @@ export const LimitReachedDialog: React.FC<LimitReachedDialogProps> = ({
     description,
     limitType
 }) => {
+    const navigate = useNavigate();
     const isNative = isNativeApp();
     const { features } = usePlanFeatures();
     
@@ -311,6 +317,17 @@ export const LimitReachedDialog: React.FC<LimitReachedDialogProps> = ({
     };
 
     const limit = limitType ? limits[limitType] : null;
+    const limitLabels: Record<'employees' | 'products' | 'customers' | 'invoices', string> = {
+        employees: limit === 1 ? 'empleado' : 'empleados',
+        products: limit === 1 ? 'producto' : 'productos',
+        customers: limit === 1 ? 'cliente' : 'clientes',
+        invoices: 'facturas al mes',
+    };
+
+    const handleGoToPlans = () => {
+        onClose();
+        navigate('/subscription');
+    };
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
@@ -322,9 +339,9 @@ export const LimitReachedDialog: React.FC<LimitReachedDialogProps> = ({
                     <DialogTitle className="text-xl font-bold">{title}</DialogTitle>
                     <DialogDescription className="text-base mt-2 px-4">
                         {description}
-                        {limit && limit !== Infinity && (
+                        {limit && limit !== Infinity && limitType && (
                             <div className="mt-4 p-3 bg-secondary/80 rounded-lg text-sm font-semibold border border-border">
-                                Límite actual: {limit} {limitType === 'invoices' ? 'facturas al mes' : limitType}
+                                Límite actual: {limit} {limitLabels[limitType]}
                             </div>
                         )}
                     </DialogDescription>
@@ -359,7 +376,7 @@ export const LimitReachedDialog: React.FC<LimitReachedDialogProps> = ({
                     </Button>
                     {!isNative && (
                         <Button 
-                            onClick={() => window.location.href = '/subscription'}
+                            onClick={handleGoToPlans}
                             className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700 text-white font-bold"
                         >
                             <Crown className="mr-2 h-4 w-4" />

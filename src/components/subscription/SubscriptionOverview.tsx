@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Crown, Users, Package, UserPlus, FileText, Lock, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import { useStoreSettings } from '@/hooks/useStoreSettings';
 import { useUserStore } from '@/hooks/useUserStore';
 
 export default function SubscriptionOverview() {
+    const navigate = useNavigate();
     const {
         planTier,
         features,
@@ -146,7 +148,7 @@ export default function SubscriptionOverview() {
                             <Button
                                 size="lg"
                                 className="bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-600 hover:to-red-700 text-white shadow-md transform hover:scale-105 transition-all duration-200"
-                                onClick={() => (window.location.href = '/subscription')}
+                                onClick={() => navigate('/subscription')}
                             >
                                 <Crown className="mr-2 h-5 w-5 animate-pulse" />
                                 Mejorar Plan
