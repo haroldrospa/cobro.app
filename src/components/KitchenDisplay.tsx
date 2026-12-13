@@ -1,8 +1,10 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useUserStore } from '@/hooks/useUserStore';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import { useToast } from '@/hooks/use-toast';
 import {
     ChefHat,
@@ -62,7 +64,9 @@ interface KitchenOrder {
 }
 
 const KitchenDisplay: React.FC = () => {
+    const navigate = useNavigate();
     const { data: userStore } = useUserStore();
+    const { profile } = useUserProfile();
     const { settings, updateSettings } = useStoreSettings();
     const [originalOrderModal, setOriginalOrderModal] = useState<{
         orderNumber: string;
@@ -182,6 +186,13 @@ const KitchenDisplay: React.FC = () => {
         await supabase.auth.signOut();
         queryClient.clear();
         window.location.href = '/auth'; // Redirect to login
+    };
+
+    const handleGoBack = () => {
+        if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {});
+        }
+        navigate('/app');
     };
 
     // Thresholds from settings or defaults
@@ -545,6 +556,22 @@ const KitchenDisplay: React.FC = () => {
             <div className={`flex flex-wrap items-center justify-between px-6 py-3.5 ${T.headerBg} backdrop-blur-xl shrink-0 gap-3 shadow-xl border-b`}>
                 {/* Branding & Status */}
                 <div className="flex items-center gap-3.5">
+                    {profile?.role !== 'kitchen' && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleGoBack}
+                            className={`h-11 rounded-2xl font-black px-3.5 gap-2 text-xs transition-all shrink-0 ${
+                                kdsDark
+                                    ? 'bg-zinc-900 border-zinc-700 hover:bg-zinc-800 text-zinc-200 hover:text-white'
+                                    : 'bg-white border-stone-300 hover:bg-stone-100 text-slate-700 hover:text-slate-900'
+                            }`}
+                            title="Volver a la página principal"
+                        >
+                            <ArrowLeft className="h-4 w-4" />
+                            <span>Volver</span>
+                        </Button>
+                    )}
                     <div className={`p-3 rounded-2xl border ${showDashboard ? 'bg-purple-500/20 border-purple-500/30 text-purple-400' : showHistory ? (kdsDark ? 'bg-slate-700 border-slate-600 text-slate-300' : 'bg-stone-200 border-stone-300 text-slate-600') : T.iconBadge}`}>
                         {showDashboard
                             ? <BarChart2 className="h-6 w-6" />
