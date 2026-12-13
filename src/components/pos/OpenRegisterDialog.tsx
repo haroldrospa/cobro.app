@@ -78,9 +78,10 @@ const OpenRegisterDialog: React.FC<OpenRegisterDialogProps> = ({ isOpen, onOpenC
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
             <DialogContent 
+                centerVertically
                 className="w-[calc(100%-1.5rem)] sm:max-w-md p-4 sm:p-6 border border-emerald-500/20 shadow-2xl gap-3 sm:gap-4 overflow-y-auto max-h-[90dvh] sm:max-h-[85dvh]" 
             >
-                <DialogHeader className="pt-1 sm:pt-2 pb-1 sm:pb-2">
+                <DialogHeader className="pt-1 sm:pt-2 pb-1 sm:pb-2 px-6 sm:px-6 pr-6 sm:pr-6">
                     <div className="flex flex-col items-center justify-center text-center space-y-1 sm:space-y-2">
                         {/* Compact Store Pill Badge */}
                         {store?.store_name && (
