@@ -552,168 +552,249 @@ const KitchenDisplay: React.FC = () => {
             <audio ref={audioRef} src="https://assets.mixkit.com/active_storage/sfx/2568/2568-preview.mp3" preload="auto" />
             <audio ref={criticalAudioRef} src="https://assets.mixkit.com/active_storage/sfx/1003/1003-preview.mp3" preload="auto" />
 
-            {/* ── Ultra-Professional Header ── */}
-            <div className={`flex flex-wrap items-center justify-between px-6 py-3.5 ${T.headerBg} backdrop-blur-xl shrink-0 gap-3 shadow-xl border-b`}>
-                {/* Branding & Status */}
-                <div className="flex items-center gap-3.5">
-                    {profile?.role !== 'kitchen' && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={handleGoBack}
-                            className={`h-11 rounded-2xl font-black px-3.5 gap-2 text-xs transition-all shrink-0 ${
-                                kdsDark
-                                    ? 'bg-zinc-900 border-zinc-700 hover:bg-zinc-800 text-zinc-200 hover:text-white'
-                                    : 'bg-white border-stone-300 hover:bg-stone-100 text-slate-700 hover:text-slate-900'
-                            }`}
-                            title="Volver a la página principal"
-                        >
-                            <ArrowLeft className="h-4 w-4" />
-                            <span>Volver</span>
-                        </Button>
-                    )}
-                    <div className={`p-3 rounded-2xl border ${showDashboard ? 'bg-purple-500/20 border-purple-500/30 text-purple-400' : showHistory ? (kdsDark ? 'bg-slate-700 border-slate-600 text-slate-300' : 'bg-stone-200 border-stone-300 text-slate-600') : T.iconBadge}`}>
-                        {showDashboard
-                            ? <BarChart2 className="h-6 w-6" />
-                            : showHistory
-                                ? <HistoryIcon className="h-6 w-6" />
-                                : <ChefHat className="h-6 w-6" />}
+            {/* ── Ultra-Professional Structured Header ── */}
+            <header className={`${T.headerBg} backdrop-blur-xl shrink-0 shadow-lg border-b`}>
+                {/* Row 1: Back + Branding (Left) & Utility Controls (Right) */}
+                <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3">
+                    {/* Left: Back button + Divider + Brand & Status */}
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        {profile?.role !== 'kitchen' && (
+                            <>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={handleGoBack}
+                                    className={`h-9 rounded-xl font-bold px-2.5 sm:px-3 gap-1.5 text-xs transition-all shrink-0 border ${
+                                        kdsDark
+                                            ? 'bg-zinc-800/70 border-zinc-700/80 hover:bg-zinc-800 text-zinc-200 hover:text-white'
+                                            : 'bg-stone-100 border-stone-200 hover:bg-stone-200 text-slate-700 hover:text-slate-900'
+                                    }`}
+                                    title="Volver a la página principal"
+                                >
+                                    <ArrowLeft className="h-4 w-4" />
+                                    <span className="hidden sm:inline">Inicio</span>
+                                </Button>
+                                <div className={`h-6 w-px shrink-0 ${kdsDark ? 'bg-zinc-800' : 'bg-stone-200'}`} />
+                            </>
+                        )}
+
+                        <div className={`h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                            showDashboard
+                                ? 'bg-purple-500/15 border-purple-500/30 text-purple-400'
+                                : showHistory
+                                    ? (kdsDark ? 'bg-zinc-800 border-zinc-700 text-zinc-300' : 'bg-stone-200 border-stone-300 text-slate-600')
+                                    : T.iconBadge
+                        }`}>
+                            {showDashboard
+                                ? <BarChart2 className="h-5 w-5" />
+                                : showHistory
+                                    ? <HistoryIcon className="h-5 w-5" />
+                                    : <ChefHat className="h-5 w-5" />}
+                        </div>
+
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <h1 className={`text-sm sm:text-base font-black tracking-wide uppercase leading-none truncate ${T.headerText}`}>
+                                    {showDashboard ? 'Rendimiento Cocina' : showHistory ? 'Historial de Pedidos' : 'Pantalla de Cocina'}
+                                </h1>
+                                {!showHistory && !showDashboard && (
+                                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase flex items-center gap-1.5 shrink-0 border ${
+                                        kdsDark
+                                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                            : 'bg-emerald-100 text-emerald-700 border-emerald-300'
+                                    }`}>
+                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                        LIVE
+                                    </span>
+                                )}
+                            </div>
+                            {!showHistory && !showDashboard && (
+                                <p className={`text-[11px] font-semibold mt-1 leading-none ${T.headerSubText}`}>
+                                    {activeOrders.length} {activeOrders.length === 1 ? 'pedido pendiente' : 'pedidos pendientes'}
+                                </p>
+                            )}
+                        </div>
                     </div>
-                    <div>
-                        <div className="flex items-center gap-2.5">
-                            <h1 className={`text-lg font-black tracking-wider uppercase leading-none ${T.headerText}`}>
-                                {showDashboard ? 'Rendimiento Cocina' : showHistory ? 'Historial de Pedidos' : 'Pantalla de Cocina (KDS)'}
-                            </h1>
-                            {!showHistory && !showDashboard && (
-                                <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-black px-2.5 py-0.5 rounded-full uppercase flex items-center gap-1.5 shadow-sm">
-                                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                                    LIVE
-                                </span>
-                            )}
+
+                    {/* Right: Grouped Utility Toolbar + Logout */}
+                    <div className="flex items-center gap-2 shrink-0">
+                        <div className={`flex items-center p-1 rounded-xl border gap-0.5 ${
+                            kdsDark ? 'bg-zinc-950/80 border-zinc-800' : 'bg-stone-100 border-stone-200'
+                        }`}>
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className={`h-8 w-8 rounded-lg transition-all ${kdsDark ? 'text-amber-400 hover:text-amber-300 hover:bg-amber-500/10' : 'text-slate-600 hover:text-slate-900 hover:bg-stone-200'}`}
+                                onClick={toggleKdsTheme}
+                                title={kdsDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+                            >
+                                {kdsDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className={`h-8 w-8 rounded-lg ${kdsDark ? 'text-zinc-400 hover:text-white hover:bg-zinc-800' : 'text-slate-500 hover:text-slate-900 hover:bg-stone-200'}`}
+                                onClick={() => { setTempThresholds({ yellow: yellowThreshold, red: redThreshold, alert: alertThreshold }); setShowSettings(true); }}
+                                title="Configuración de tiempos"
+                            >
+                                <Settings className="h-4 w-4" />
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className={`h-8 w-8 rounded-lg ${kdsDark ? 'text-zinc-400 hover:text-white hover:bg-zinc-800' : 'text-slate-500 hover:text-slate-900 hover:bg-stone-200'}`}
+                                onClick={() => setSoundEnabled(!soundEnabled)}
+                                title={soundEnabled ? 'Sonido activado' : 'Sonido desactivado'}
+                            >
+                                {soundEnabled ? <Bell className="h-4 w-4 text-emerald-400" /> : <BellOff className={`h-4 w-4 ${kdsDark ? 'text-zinc-600' : 'text-stone-400'}`} />}
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className={`h-8 w-8 rounded-lg hidden sm:inline-flex ${kdsDark ? 'text-zinc-400 hover:text-white hover:bg-zinc-800' : 'text-slate-500 hover:text-slate-900 hover:bg-stone-200'}`}
+                                onClick={toggleFullscreen}
+                                title="Pantalla completa"
+                            >
+                                {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+                            </Button>
                         </div>
-                        <div className="flex items-center gap-2 mt-1">
-                            {!showHistory && !showDashboard && (
-                                <span className={`text-xs font-bold ${T.headerSubText}`}>
-                                    {activeOrders.length} {activeOrders.length === 1 ? 'Pedido Pendiente' : 'Pedidos Pendientes'}
-                                </span>
-                            )}
-                        </div>
+
+                        <Button
+                            variant="destructive"
+                            size="icon"
+                            className="h-10 w-10 rounded-xl bg-red-600/90 hover:bg-red-500 text-white shadow-sm shrink-0"
+                            onClick={handleLogout}
+                            disabled={isLoggingOut}
+                            title="Cerrar sesión"
+                        >
+                            {isLoggingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
+                        </Button>
                     </div>
                 </div>
 
-                {/* Filter Tabs (Dine-in, Takeout, Delivery) */}
-                {!showHistory && !showDashboard && (
-                    <div className={`flex items-center p-1.5 rounded-2xl border gap-1.5 shadow-inner ${T.filterBg}`}>
-                        <button
-                            onClick={() => setFilterType('all')}
-                            className={`px-4 py-2 rounded-xl text-xs font-black uppercase transition-all ${filterType === 'all' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-950/50' : T.filterInactive}`}
-                        >
-                            Todos ({orders.length})
-                        </button>
-                        <button
-                            onClick={() => setFilterType('dineIn')}
-                            className={`px-4 py-2 rounded-xl text-xs font-black uppercase transition-all ${filterType === 'dineIn' ? 'bg-blue-600 text-white shadow-lg shadow-blue-950/50' : T.filterInactive}`}
-                        >
-                            🍽️ Aquí
-                        </button>
-                        <button
-                            onClick={() => setFilterType('takeout')}
-                            className={`px-4 py-2 rounded-xl text-xs font-black uppercase transition-all ${filterType === 'takeout' ? 'bg-orange-600 text-white shadow-lg shadow-orange-950/50' : T.filterInactive}`}
-                        >
-                            🛍️ Llevar
-                        </button>
-                        <button
-                            onClick={() => setFilterType('delivery')}
-                            className={`px-4 py-2 rounded-xl text-xs font-black uppercase transition-all ${filterType === 'delivery' ? 'bg-purple-600 text-white shadow-lg shadow-purple-950/50' : T.filterInactive}`}
-                        >
-                            🛵 Delivery
-                        </button>
-                    </div>
-                )}
-
-                {/* Right Action Controls */}
-                <div className="flex items-center gap-2">
-                    {(showHistory || showDashboard) && (
+                {/* Row 2: Order Filters (Left) & View Modes (Right) */}
+                <div className={`flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 py-2.5 border-t ${
+                    kdsDark ? 'border-zinc-800/80 bg-zinc-950/40' : 'border-stone-200/80 bg-stone-50/70'
+                }`}>
+                    {/* Left: Filter Tabs or Back to KDS */}
+                    {!showHistory && !showDashboard ? (
+                        <div className={`flex items-center p-1 rounded-xl border gap-1 overflow-x-auto max-w-full ${T.filterBg}`}>
+                            <button
+                                onClick={() => setFilterType('all')}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold uppercase whitespace-nowrap transition-all ${
+                                    filterType === 'all' ? 'bg-emerald-600 text-white shadow-sm' : T.filterInactive
+                                }`}
+                            >
+                                Todos ({orders.length})
+                            </button>
+                            <button
+                                onClick={() => setFilterType('dineIn')}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold uppercase whitespace-nowrap transition-all ${
+                                    filterType === 'dineIn' ? 'bg-blue-600 text-white shadow-sm' : T.filterInactive
+                                }`}
+                            >
+                                🍽️ Aquí
+                            </button>
+                            <button
+                                onClick={() => setFilterType('takeout')}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold uppercase whitespace-nowrap transition-all ${
+                                    filterType === 'takeout' ? 'bg-orange-600 text-white shadow-sm' : T.filterInactive
+                                }`}
+                            >
+                                🛍️ Llevar
+                            </button>
+                            <button
+                                onClick={() => setFilterType('delivery')}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold uppercase whitespace-nowrap transition-all ${
+                                    filterType === 'delivery' ? 'bg-purple-600 text-white shadow-sm' : T.filterInactive
+                                }`}
+                            >
+                                🛵 Delivery
+                            </button>
+                        </div>
+                    ) : (
                         <Button
                             variant="outline"
                             size="sm"
-                            className="h-10 rounded-xl font-black px-4 gap-2 text-xs bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-white"
+                            className={`h-9 rounded-xl font-bold px-3.5 gap-2 text-xs ${
+                                kdsDark
+                                    ? 'bg-zinc-900 border-zinc-700 hover:bg-zinc-800 text-white'
+                                    : 'bg-white border-stone-300 hover:bg-stone-100 text-slate-800'
+                            }`}
                             onClick={() => { setShowHistory(false); setShowDashboard(false); }}
                         >
                             <ArrowLeft className="h-4 w-4" />
                             Volver a Cocina
                         </Button>
                     )}
-                    {!showHistory && !showDashboard && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-10 rounded-xl font-black px-4 gap-2 text-xs bg-zinc-900 border-zinc-800 hover:bg-zinc-800 text-zinc-200"
-                            onClick={() => setShowHistory(true)}
-                        >
-                            <HistoryIcon className="h-4 w-4 text-zinc-400" />
-                            Historial
-                        </Button>
-                    )}
-                    {!showDashboard && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-10 rounded-xl font-black px-4 gap-2 text-xs text-purple-400 hover:text-purple-300 hover:bg-purple-500/10 border border-purple-500/20"
-                            onClick={() => { setShowDashboard(true); setShowHistory(false); }}
-                        >
-                            <BarChart2 className="h-4 w-4" />
-                            Stats
-                        </Button>
-                    )}
-                    {/* 🌙 Dark / Light mode toggle */}
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className={`h-10 w-10 rounded-xl transition-all ${kdsDark ? 'text-amber-400 hover:text-amber-300 hover:bg-amber-500/10' : 'text-slate-600 hover:text-slate-900 hover:bg-stone-200'}`}
-                        onClick={toggleKdsTheme}
-                        title={kdsDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-                    >
-                        {kdsDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-                    </Button>
-                    <Button variant="ghost" size="icon" className={`h-10 w-10 rounded-xl ${kdsDark ? 'text-zinc-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-slate-900 hover:bg-stone-200'}`}
-                        onClick={() => { setTempThresholds({ yellow: yellowThreshold, red: redThreshold, alert: alertThreshold }); setShowSettings(true); }} title="Configuración de tiempos">
-                        <Settings className="h-4.5 w-4.5" />
-                    </Button>
-                    <Button variant="ghost" size="icon" className={`h-10 w-10 rounded-xl ${kdsDark ? 'text-zinc-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-slate-900 hover:bg-stone-200'}`}
-                        onClick={() => setSoundEnabled(!soundEnabled)} title={soundEnabled ? 'Sonido activado' : 'Sonido desactivado'}>
-                        {soundEnabled ? <Bell className="h-4.5 w-4.5 text-emerald-400" /> : <BellOff className={`h-4.5 w-4.5 ${kdsDark ? 'text-zinc-600' : 'text-stone-400'}`} />}
-                    </Button>
-                    <Button variant="ghost" size="icon" className={`h-10 w-10 rounded-xl ${kdsDark ? 'text-zinc-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-slate-900 hover:bg-stone-200'}`}
-                        onClick={toggleFullscreen} title="Pantalla completa">
-                        {isFullscreen ? <Minimize className="h-4.5 w-4.5" /> : <Maximize className="h-4.5 w-4.5" />}
-                    </Button>
-                    <Button variant="destructive" size="sm" className="h-10 rounded-xl font-black px-3.5 gap-2 text-xs bg-red-600 hover:bg-red-500 text-white shadow-md shadow-red-950/50"
-                        onClick={handleLogout} disabled={isLoggingOut}>
-                        {isLoggingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
-                    </Button>
+
+                    {/* Right: Historial & Stats */}
+                    <div className="flex items-center gap-2 ml-auto">
+                        {!showHistory && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className={`h-9 rounded-xl font-bold px-3.5 gap-1.5 text-xs ${
+                                    kdsDark
+                                        ? 'bg-zinc-900 border-zinc-800 hover:bg-zinc-800 text-zinc-200'
+                                        : 'bg-white border-stone-300 hover:bg-stone-100 text-slate-700'
+                                }`}
+                                onClick={() => { setShowHistory(true); setShowDashboard(false); }}
+                            >
+                                <HistoryIcon className={`h-3.5 w-3.5 ${kdsDark ? 'text-zinc-400' : 'text-slate-500'}`} />
+                                Historial
+                            </Button>
+                        )}
+                        {!showDashboard && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className={`h-9 rounded-xl font-bold px-3.5 gap-1.5 text-xs border ${
+                                    kdsDark
+                                        ? 'text-purple-300 hover:text-purple-200 hover:bg-purple-500/15 border-purple-500/30 bg-purple-500/5'
+                                        : 'text-purple-700 hover:text-purple-800 hover:bg-purple-100 border-purple-300 bg-purple-50'
+                                }`}
+                                onClick={() => { setShowDashboard(true); setShowHistory(false); }}
+                            >
+                                <BarChart2 className="h-3.5 w-3.5" />
+                                Stats
+                            </Button>
+                        )}
+                    </div>
                 </div>
-            </div>
+            </header>
 
             {/* ── Dashboard de Rendimiento ── */}
             {showDashboard && <KitchenPerformanceDashboard />}
 
             {/* ── Grid de órdenes ── */}
-            {!showDashboard && <div className="flex-1 overflow-y-auto p-6 md:p-8">
+            {!showDashboard && <div className="flex-1 overflow-y-auto p-5 sm:p-6 md:p-8 flex flex-col">
                 {isLoading ? (
-                    <div className="flex flex-col items-center justify-center py-24 gap-3 text-zinc-500">
-                        <Loader2 className="animate-spin h-12 w-12 text-emerald-500" />
-                        <p className="font-black text-sm uppercase tracking-widest text-zinc-400">Cargando pedidos de cocina...</p>
+                    <div className="flex-1 flex flex-col items-center justify-center gap-3 text-zinc-500">
+                        <Loader2 className="animate-spin h-10 w-10 text-emerald-500" />
+                        <p className={`font-bold text-xs uppercase tracking-widest ${T.headerSubText}`}>Cargando pedidos de cocina...</p>
                     </div>
                 ) : displayedOrders.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-28 text-center bg-zinc-900/30 border border-zinc-800/60 rounded-3xl max-w-xl mx-auto my-12 p-8 shadow-2xl backdrop-blur-md">
-                        <div className="p-4 rounded-2xl bg-zinc-800/80 border border-zinc-700/80 mb-4 text-emerald-400 shadow-inner">
-                            <ChefHat className="h-14 w-14" />
+                    <div className="flex-1 flex items-center justify-center">
+                        <div className={`flex flex-col items-center justify-center text-center rounded-3xl w-full max-w-md px-8 py-14 border shadow-2xl backdrop-blur-md ${
+                            kdsDark
+                                ? 'bg-zinc-900/50 border-zinc-800/80'
+                                : 'bg-white/90 border-stone-200'
+                        }`}>
+                            <div className={`p-4 rounded-2xl border mb-5 shadow-inner ${
+                                kdsDark
+                                    ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                                    : 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                            }`}>
+                                <ChefHat className="h-12 w-12" />
+                            </div>
+                            <h2 className={`text-xl sm:text-2xl font-black uppercase tracking-tight ${T.headerText}`}>
+                                {showHistory ? 'Sin Historial' : '¡Cocina al día!'}
+                            </h2>
+                            <p className={`text-xs sm:text-sm font-medium mt-2 max-w-xs leading-relaxed ${T.headerSubText}`}>
+                                {showHistory ? 'No hay pedidos completados recientemente.' : 'No hay pedidos pendientes en la cola. Los nuevos pedidos aparecerán automáticamente aquí.'}
+                            </p>
                         </div>
-                        <h2 className="text-2xl font-black uppercase text-white tracking-tight">{showHistory ? 'Sin Historial' : '¡Cocina al día!'}</h2>
-                        <p className="text-sm font-bold text-zinc-400 mt-2 max-w-md">
-                            {showHistory ? 'No hay pedidos completados recientemente.' : 'No hay pedidos pendientes en la cola. Los nuevos pedidos aparecerán automáticamente aquí.'}
-                        </p>
                     </div>
                 ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 460px))', gap: '24px', justifyContent: 'start' }}>
