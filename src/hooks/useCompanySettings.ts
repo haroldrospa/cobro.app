@@ -139,7 +139,10 @@ export const useCompanySettings = () => {
       // Upload to storage
       const { error: uploadError } = await supabase.storage
         .from('product-images')
-        .upload(fileName, file, { upsert: true });
+        .upload(fileName, file, {
+          contentType: file.type || undefined,
+          upsert: true,
+        });
 
       if (uploadError) throw uploadError;
 

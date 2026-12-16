@@ -80,6 +80,7 @@ import {
   Percent
 } from 'lucide-react';
 import { injectPrintStyles } from '@/utils/printHandler';
+import { optimizeLogoImage } from '@/utils/imageCompression';
 import BillingMethodSection from '@/components/settings/BillingMethodSection';
 import { useAlanubeConfig } from '@/hooks/useAlanubeConfig';
 import { lookupRnc } from '@/lib/rncLookup';
@@ -625,11 +626,13 @@ const Settings = () => {
 
   const handleLogoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (file) {
-      if (file.size > 2 * 1024 * 1024) {
+      const MAX_LOGO_SIZE_MB = 20;
+      if (file.size > MAX_LOGO_SIZE_MB * 1024 * 1024) {
         toast({
           title: "Error",
-          description: "El archivo es muy grande. Máximo 2MB.",
+          description: `El archivo es muy grande. Máximo ${MAX_LOGO_SIZE_MB}MB.`,
           variant: "destructive",
         });
         return;
@@ -637,8 +640,10 @@ const Settings = () => {
 
       try {
         setLogoUploadError(null);
+        // Optimizar automáticamente imágenes grandes manteniendo transparencia y nitidez
+        const fileToUpload = await optimizeLogoImage(file);
         // Upload to Supabase storage
-        const publicUrl = await uploadLogo(file);
+        const publicUrl = await uploadLogo(fileToUpload);
         const urlWithTimestamp = `${publicUrl}?t=${Date.now()}`; // Bypass cache
         setLogoPreview(urlWithTimestamp);
         setCompanyInfo(prev => ({ ...prev, logo: urlWithTimestamp }));
@@ -3201,7 +3206,7 @@ const Settings = () => {
                 <Input
                   id="company-logo"
                   type="file"
-                  accept="image/jpeg,image/png,image/jpg"
+                  accept="image/jpeg,image/png,image/jpg,image/webp,image/svg+xml"
                   onChange={handleLogoUpload}
                   className="hidden"
                 />
