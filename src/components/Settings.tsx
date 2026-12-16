@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTheme } from '@/components/ThemeProvider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -85,6 +85,95 @@ import { useAlanubeConfig } from '@/hooks/useAlanubeConfig';
 import { lookupRnc } from '@/lib/rncLookup';
 import BankAccountsList from '@/components/pos/BankAccountsList';
 
+const INITIAL_COMPANY_INFO = {
+  name: 'Mi Empresa',
+  rnc: '',
+  phone: '',
+  email: '',
+  address: '',
+  website: '',
+  logo: '',
+  slogan: '',
+  metaDescription: '',
+  socialFacebook: '',
+  socialInstagram: '',
+  socialTwitter: '',
+  logoSize: 120,
+  logoCartSize: 200,
+  logoSummarySize: 64,
+};
+
+const INITIAL_INVOICE_SETTINGS = {
+  nextInvoiceNumber: '0001',
+  invoicePrefix: 'FAC-',
+  autoIncrement: true,
+  showTax: true,
+  defaultTaxRate: '18',
+  currency: 'DOP',
+  paymentTerms: '15',
+  footerText: 'Gracias por su preferencia',
+  emailGreeting: '¡Hola!',
+  emailMessage: 'Le agradecemos sinceramente por elegirnos y por la confianza depositada en nosotros. Valoramos enormemente su preferencia y estamos comprometidos con brindarle siempre la mejor calidad y servicio.',
+  showBarcode: false,
+};
+
+const INITIAL_SYSTEM_SETTINGS = {
+  notifications: true,
+  autoBackup: true,
+  lowStockAlert: true,
+  lowStockThreshold: '10',
+  theme: 'dark',
+  language: 'es',
+  timezone: 'America/Santo_Domingo',
+  backupFrequency: 'daily',
+  retentionDays: '30',
+  posLayoutGridCols: '2',
+  aiApiKey: '',
+};
+
+const INITIAL_KITCHEN_SETTINGS = {
+  yellowThreshold: 5,
+  redThreshold: 10,
+  alertThreshold: 15,
+  soundType: 'bell' as NotificationSoundType,
+  soundVolume: 0.8,
+};
+
+const INITIAL_PAYMENT_METHODS: PaymentMethod[] = [
+  { id: 'cash', name: 'Efectivo', enabled: true },
+  { id: 'card', name: 'Tarjeta', enabled: true },
+  { id: 'transfer', name: 'Transferencia', enabled: true },
+  { id: 'check', name: 'Cheque', enabled: false },
+  { id: 'credit', name: 'Crédito', enabled: true },
+];
+
+const INITIAL_PRINT_SETTINGS = {
+  paperSize: 'carta',
+  useThermalPrinter: false,
+  thermalPrinterConnected: false,
+  thermalPrinterName: '',
+  pageMargin: '0mm',
+  containerPadding: '4px',
+  logoMarginTop: '6px',
+  logoMarginBottom: '6px',
+  logoWidth: 'auto',
+  fontSize: 12,
+};
+
+interface SettingsSnapshot {
+  companyInfo: typeof INITIAL_COMPANY_INFO;
+  invoiceSettings: typeof INITIAL_INVOICE_SETTINGS;
+  systemSettings: typeof INITIAL_SYSTEM_SETTINGS;
+  paymentMethods: PaymentMethod[];
+  printSettings: typeof INITIAL_PRINT_SETTINGS;
+  kitchenSettings: typeof INITIAL_KITCHEN_SETTINGS;
+  shopType: string;
+  useDelivery: boolean;
+  useKitchen: boolean;
+  useDigitalServices: boolean;
+  applyLegalTipDefault: boolean;
+}
+
 const Settings = () => {
   const { toast } = useToast();
   const { theme, setTheme, scale, setScale } = useTheme();
@@ -161,23 +250,7 @@ const Settings = () => {
   }, [alanubeConfig]);
 
   // Company Information State - sync with database
-  const [companyInfo, setCompanyInfo] = useState({
-    name: 'Mi Empresa',
-    rnc: '',
-    phone: '',
-    email: '',
-    address: '',
-    website: '',
-    logo: '',
-    slogan: '',
-    metaDescription: '',
-    socialFacebook: '',
-    socialInstagram: '',
-    socialTwitter: '',
-    logoSize: 120,
-    logoCartSize: 200,
-    logoSummarySize: 64,
-  });
+  const [companyInfo, setCompanyInfo] = useState(INITIAL_COMPANY_INFO);
 
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [shopType, setShopType] = useState('default');
@@ -186,6 +259,111 @@ const Settings = () => {
   const [useDigitalServices, setUseDigitalServices] = useState<boolean>(true);
   const [applyLegalTipDefault, setApplyLegalTipDefault] = useState<boolean>(false);
   const [isLookingUpCompanyRnc, setIsLookingUpCompanyRnc] = useState(false);
+
+  // Invoice Settings State - synced with storeSettings
+  const [invoiceSettings, setInvoiceSettings] = useState(INITIAL_INVOICE_SETTINGS);
+
+  // System Settings State - synced with storeSettings
+  const [systemSettings, setSystemSettings] = useState(INITIAL_SYSTEM_SETTINGS);
+
+  const [kitchenSettings, setKitchenSettings] = useState(INITIAL_KITCHEN_SETTINGS);
+
+  // Payment methods state - synced with storeSettings
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>(() =>
+    INITIAL_PAYMENT_METHODS.map(m => ({ ...m }))
+  );
+
+  // Print Settings State - synced with storeSettings
+  const [printSettings, setPrintSettings] = useState(INITIAL_PRINT_SETTINGS);
+
+  // Snapshot for tracking unsaved changes (dirty state).
+  // Kept in lockstep with DB/localStorage hydration so initial loads and
+  // background refetches never falsely trigger unsaved changes.
+  const [savedSnapshot, setSavedSnapshot] = useState<SettingsSnapshot>(() => ({
+    companyInfo: { ...INITIAL_COMPANY_INFO },
+    invoiceSettings: { ...INITIAL_INVOICE_SETTINGS },
+    systemSettings: { ...INITIAL_SYSTEM_SETTINGS },
+    paymentMethods: INITIAL_PAYMENT_METHODS.map(m => ({ ...m })),
+    printSettings: { ...INITIAL_PRINT_SETTINGS },
+    kitchenSettings: { ...INITIAL_KITCHEN_SETTINGS },
+    shopType: 'default',
+    useDelivery: true,
+    useKitchen: false,
+    useDigitalServices: true,
+    applyLegalTipDefault: false,
+  }));
+
+  const isCompanyDirty = useMemo(
+    () => JSON.stringify(companyInfo) !== JSON.stringify(savedSnapshot.companyInfo),
+    [companyInfo, savedSnapshot.companyInfo]
+  );
+
+  const isInvoiceDirty = useMemo(
+    () => JSON.stringify(invoiceSettings) !== JSON.stringify(savedSnapshot.invoiceSettings),
+    [invoiceSettings, savedSnapshot.invoiceSettings]
+  );
+
+  const isSystemDirty = useMemo(
+    () => JSON.stringify(systemSettings) !== JSON.stringify(savedSnapshot.systemSettings),
+    [systemSettings, savedSnapshot.systemSettings]
+  );
+
+  const isPaymentsDirty = useMemo(
+    () => JSON.stringify(paymentMethods) !== JSON.stringify(savedSnapshot.paymentMethods),
+    [paymentMethods, savedSnapshot.paymentMethods]
+  );
+
+  const isPrintDirty = useMemo(
+    () => JSON.stringify(printSettings) !== JSON.stringify(savedSnapshot.printSettings),
+    [printSettings, savedSnapshot.printSettings]
+  );
+
+  const isKitchenDirty = useMemo(
+    () => JSON.stringify(kitchenSettings) !== JSON.stringify(savedSnapshot.kitchenSettings),
+    [kitchenSettings, savedSnapshot.kitchenSettings]
+  );
+
+  const isStoreDirty = useMemo(
+    () =>
+      shopType !== savedSnapshot.shopType ||
+      useDelivery !== savedSnapshot.useDelivery ||
+      useKitchen !== savedSnapshot.useKitchen ||
+      useDigitalServices !== savedSnapshot.useDigitalServices ||
+      applyLegalTipDefault !== savedSnapshot.applyLegalTipDefault,
+    [shopType, useDelivery, useKitchen, useDigitalServices, applyLegalTipDefault, savedSnapshot]
+  );
+
+  const isDirty = Boolean(
+    isCompanyDirty ||
+    isInvoiceDirty ||
+    isSystemDirty ||
+    isPaymentsDirty ||
+    isPrintDirty ||
+    isKitchenDirty ||
+    isStoreDirty
+  );
+
+  // Track active user edits per section so background refetches don't overwrite them
+  const dirtyStateRef = useRef({
+    company: false,
+    invoice: false,
+    system: false,
+    payments: false,
+    print: false,
+    kitchen: false,
+    store: false,
+  });
+  dirtyStateRef.current = {
+    company: isCompanyDirty,
+    invoice: isInvoiceDirty,
+    system: isSystemDirty,
+    payments: isPaymentsDirty,
+    print: isPrintDirty,
+    kitchen: isKitchenDirty,
+    store: isStoreDirty,
+  };
+
+  const hasStoreSettings = Boolean(storeSettings && Object.keys(storeSettings).length > 0);
 
   const handleLookupCompanyRnc = async () => {
     if (!companyInfo.rnc?.trim()) return;
@@ -216,8 +394,10 @@ const Settings = () => {
     }
   };
 
-  // Sync company settings from database to local state
+  // Sync company settings from database to local state + baseline snapshot
   useEffect(() => {
+    if (dirtyStateRef.current.company) return;
+
     if (companySettingsDB) {
       const dbSettings = {
         name: companySettingsDB.company_name || userStore?.store_name || 'Mi Empresa',
@@ -238,62 +418,46 @@ const Settings = () => {
       };
       setCompanyInfo(dbSettings);
       setLogoPreview(companySettingsDB.logo_url || null);
+      setSavedSnapshot(prev => ({ ...prev, companyInfo: { ...dbSettings } }));
     } else if (userStore) {
-      setCompanyInfo(prev => ({
-        ...prev,
-        name: userStore.store_name || prev.name,
-        rnc: profile?.rnc || prev.rnc,
-      }));
+      const fallbackCompanyInfo = {
+        ...INITIAL_COMPANY_INFO,
+        name: userStore.store_name || INITIAL_COMPANY_INFO.name,
+        rnc: profile?.rnc || INITIAL_COMPANY_INFO.rnc,
+      };
+      setCompanyInfo(fallbackCompanyInfo);
+      setSavedSnapshot(prev => ({ ...prev, companyInfo: { ...fallbackCompanyInfo } }));
     }
   }, [companySettingsDB, userStore, profile?.rnc]);
 
-  // Invoice Settings State - synced with storeSettings
-  const [invoiceSettings, setInvoiceSettings] = useState({
-    nextInvoiceNumber: '0001',
-    invoicePrefix: 'FAC-',
-    autoIncrement: true,
-    showTax: true,
-    defaultTaxRate: '18',
-    currency: 'DOP',
-    paymentTerms: '15',
-    footerText: 'Gracias por su preferencia',
-    emailGreeting: '¡Hola!',
-    emailMessage: 'Le agradecemos sinceramente por elegirnos y por la confianza depositada en nosotros. Valoramos enormemente su preferencia y estamos comprometidos con brindarle siempre la mejor calidad y servicio.',
-    showBarcode: false
-  });
-
-  // Sync invoice settings from database
-  // Sync invoice settings from database
+  // Sync invoice settings from database + baseline snapshot
   useEffect(() => {
-    if (storeSettings) {
-      // Load local settings
-      let localSettings: any = {};
-      try {
-        localSettings = JSON.parse(localStorage.getItem('invoice_settings_local') || '{}');
-      } catch (e) {
-        console.error('Error parsing invoice_settings_local', e);
-      }
+    if (!hasStoreSettings || dirtyStateRef.current.invoice) return;
 
-      setInvoiceSettings({
-        nextInvoiceNumber: '0001',
-        invoicePrefix: storeSettings.invoice_prefix || 'FAC-',
-        autoIncrement: storeSettings.auto_increment ?? true,
-        showTax: storeSettings.show_tax ?? true,
-        defaultTaxRate: storeSettings.default_tax_rate != null ? String(storeSettings.default_tax_rate) : '18',
-        currency: storeSettings.currency || 'DOP',
-        paymentTerms: storeSettings.payment_terms != null ? String(storeSettings.payment_terms) : '15',
-        footerText: storeSettings.invoice_footer_text || 'Gracias por su preferencia',
-        emailGreeting: storeSettings.email_greeting || '¡Hola!',
-        emailMessage: storeSettings.email_message || 'Le agradecemos sinceramente por elegirnos y por la confianza depositada en nosotros. Valoramos enormemente su preferencia y estamos comprometidos con brindarle siempre la mejor calidad y servicio.',
-        showBarcode: storeSettings.show_barcode || localSettings.showBarcode || false // Load from DB or Local
-      });
-      setShopType(storeSettings.shop_type || 'default');
-      setUseDelivery(storeSettings.use_delivery !== false);
-      setUseKitchen(storeSettings.use_kitchen === true);
-      setUseDigitalServices(storeSettings.use_digital_services !== false);
-      setApplyLegalTipDefault(storeSettings.apply_legal_tip_default === true);
+    let localSettings: any = {};
+    try {
+      localSettings = JSON.parse(localStorage.getItem('invoice_settings_local') || '{}');
+    } catch (e) {
+      console.error('Error parsing invoice_settings_local', e);
     }
+
+    const nextInvoiceSettings = {
+      nextInvoiceNumber: '0001',
+      invoicePrefix: storeSettings.invoice_prefix || 'FAC-',
+      autoIncrement: storeSettings.auto_increment ?? true,
+      showTax: storeSettings.show_tax ?? true,
+      defaultTaxRate: storeSettings.default_tax_rate != null ? String(storeSettings.default_tax_rate) : '18',
+      currency: storeSettings.currency || 'DOP',
+      paymentTerms: storeSettings.payment_terms != null ? String(storeSettings.payment_terms) : '15',
+      footerText: storeSettings.invoice_footer_text || 'Gracias por su preferencia',
+      emailGreeting: storeSettings.email_greeting || '¡Hola!',
+      emailMessage: storeSettings.email_message || 'Le agradecemos sinceramente por elegirnos y por la confianza depositada en nosotros. Valoramos enormemente su preferencia y estamos comprometidos con brindarle siempre la mejor calidad y servicio.',
+      showBarcode: storeSettings.show_barcode || localSettings.showBarcode || false,
+    };
+    setInvoiceSettings(nextInvoiceSettings);
+    setSavedSnapshot(prev => ({ ...prev, invoiceSettings: { ...nextInvoiceSettings } }));
   }, [
+    hasStoreSettings,
     storeSettings?.invoice_prefix,
     storeSettings?.auto_increment,
     storeSettings?.show_tax,
@@ -303,64 +467,62 @@ const Settings = () => {
     storeSettings?.invoice_footer_text,
     storeSettings?.email_greeting,
     storeSettings?.email_message,
+    storeSettings?.show_barcode,
+  ]);
+
+  // Sync store module flags from database + baseline snapshot
+  useEffect(() => {
+    if (!hasStoreSettings || dirtyStateRef.current.store) return;
+
+    const nextShopType = storeSettings.shop_type || 'default';
+    const nextUseDelivery = storeSettings.use_delivery !== false;
+    const nextUseKitchen = storeSettings.use_kitchen === true;
+    const nextUseDigitalServices = storeSettings.use_digital_services !== false;
+    const nextApplyLegalTipDefault = storeSettings.apply_legal_tip_default === true;
+
+    setShopType(nextShopType);
+    setUseDelivery(nextUseDelivery);
+    setUseKitchen(nextUseKitchen);
+    setUseDigitalServices(nextUseDigitalServices);
+    setApplyLegalTipDefault(nextApplyLegalTipDefault);
+    setSavedSnapshot(prev => ({
+      ...prev,
+      shopType: nextShopType,
+      useDelivery: nextUseDelivery,
+      useKitchen: nextUseKitchen,
+      useDigitalServices: nextUseDigitalServices,
+      applyLegalTipDefault: nextApplyLegalTipDefault,
+    }));
+  }, [
+    hasStoreSettings,
     storeSettings?.shop_type,
     storeSettings?.use_delivery,
     storeSettings?.use_kitchen,
     storeSettings?.use_digital_services,
     storeSettings?.apply_legal_tip_default,
-    storeSettings?.show_barcode // NEW: Watch for changes
   ]);
 
-  // System Settings State - synced with storeSettings
-  const [systemSettings, setSystemSettings] = useState({
-    notifications: true,
-    autoBackup: true,
-    lowStockAlert: true,
-    lowStockThreshold: '10',
-    theme: 'dark',
-    language: 'es',
-    timezone: 'America/Santo_Domingo',
-    backupFrequency: 'daily',
-    retentionDays: '30',
-    posLayoutGridCols: '2',
-    aiApiKey: ''
-  });
-
-  const [kitchenSettings, setKitchenSettings] = useState({
-    yellowThreshold: 5,
-    redThreshold: 10,
-    alertThreshold: 15,
-    soundType: 'bell' as NotificationSoundType,
-    soundVolume: 0.8
-  });
-
-  // Sync system settings from database
+  // Sync system settings from database + baseline snapshot
   useEffect(() => {
-    if (storeSettings) {
-      setSystemSettings({
-        notifications: storeSettings.notifications_enabled ?? true,
-        autoBackup: storeSettings.auto_backup ?? false,
-        lowStockAlert: storeSettings.low_stock_alert ?? false,
-        lowStockThreshold: storeSettings.low_stock_threshold != null ? String(storeSettings.low_stock_threshold) : '10',
-        theme: storeSettings.theme || 'light',
-        language: storeSettings.language || 'es',
-        timezone: storeSettings.timezone || 'America/Santo_Domingo',
-        backupFrequency: storeSettings.backup_frequency || 'daily',
-        retentionDays: storeSettings.log_retention_days != null ? String(storeSettings.log_retention_days) : '30',
-        posLayoutGridCols: storeSettings.pos_layout_grid_cols != null ? String(storeSettings.pos_layout_grid_cols) : '2',
-        aiApiKey: storeSettings.ai_api_key || '',
-      });
+    if (!hasStoreSettings || dirtyStateRef.current.system) return;
 
-      // Sync kitchen settings
-      setKitchenSettings({
-        yellowThreshold: storeSettings.kitchen_yellow_threshold || 5,
-        redThreshold: storeSettings.kitchen_red_threshold || 10,
-        alertThreshold: storeSettings.kitchen_alert_threshold || 15,
-        soundType: (storeSettings.kitchen_sound_type as NotificationSoundType) || 'bell',
-        soundVolume: storeSettings.kitchen_sound_volume ?? 0.8
-      });
-    }
+    const nextSystemSettings = {
+      notifications: storeSettings.notifications_enabled ?? true,
+      autoBackup: storeSettings.auto_backup ?? false,
+      lowStockAlert: storeSettings.low_stock_alert ?? false,
+      lowStockThreshold: storeSettings.low_stock_threshold != null ? String(storeSettings.low_stock_threshold) : '10',
+      theme: storeSettings.theme || 'light',
+      language: storeSettings.language || 'es',
+      timezone: storeSettings.timezone || 'America/Santo_Domingo',
+      backupFrequency: storeSettings.backup_frequency || 'daily',
+      retentionDays: storeSettings.log_retention_days != null ? String(storeSettings.log_retention_days) : '30',
+      posLayoutGridCols: storeSettings.pos_layout_grid_cols != null ? String(storeSettings.pos_layout_grid_cols) : '2',
+      aiApiKey: storeSettings.ai_api_key || '',
+    };
+    setSystemSettings(nextSystemSettings);
+    setSavedSnapshot(prev => ({ ...prev, systemSettings: { ...nextSystemSettings } }));
   }, [
+    hasStoreSettings,
     storeSettings?.notifications_enabled,
     storeSettings?.auto_backup,
     storeSettings?.low_stock_alert,
@@ -368,82 +530,94 @@ const Settings = () => {
     storeSettings?.theme,
     storeSettings?.language,
     storeSettings?.timezone,
+    storeSettings?.backup_frequency,
+    storeSettings?.log_retention_days,
+    storeSettings?.pos_layout_grid_cols,
+    storeSettings?.ai_api_key,
+  ]);
+
+  // Sync kitchen settings from database + baseline snapshot
+  useEffect(() => {
+    if (!hasStoreSettings || dirtyStateRef.current.kitchen) return;
+
+    const nextKitchenSettings = {
+      yellowThreshold: storeSettings.kitchen_yellow_threshold || 5,
+      redThreshold: storeSettings.kitchen_red_threshold || 10,
+      alertThreshold: storeSettings.kitchen_alert_threshold || 15,
+      soundType: (storeSettings.kitchen_sound_type as NotificationSoundType) || 'bell',
+      soundVolume: storeSettings.kitchen_sound_volume ?? 0.8,
+    };
+    setKitchenSettings(nextKitchenSettings);
+    setSavedSnapshot(prev => ({ ...prev, kitchenSettings: { ...nextKitchenSettings } }));
+  }, [
+    hasStoreSettings,
     storeSettings?.kitchen_yellow_threshold,
     storeSettings?.kitchen_red_threshold,
     storeSettings?.kitchen_alert_threshold,
     storeSettings?.kitchen_sound_type,
-    storeSettings?.kitchen_sound_volume
+    storeSettings?.kitchen_sound_volume,
   ]);
 
-  // Payment methods state - synced with storeSettings
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([
-    { id: 'cash', name: 'Efectivo', enabled: true },
-    { id: 'card', name: 'Tarjeta', enabled: true },
-    { id: 'transfer', name: 'Transferencia', enabled: true },
-    { id: 'check', name: 'Cheque', enabled: false },
-    { id: 'credit', name: 'Crédito', enabled: true }
-  ]);
-
-  // Sync payment methods from database
+  // Sync payment methods from database + baseline snapshot
   useEffect(() => {
-    if (storeSettings?.payment_methods) {
-      setPaymentMethods(storeSettings.payment_methods);
-    }
+    if (!storeSettings?.payment_methods || dirtyStateRef.current.payments) return;
+
+    const nextPaymentMethods = storeSettings.payment_methods.map(m => ({ ...m }));
+    setPaymentMethods(nextPaymentMethods);
+    setSavedSnapshot(prev => ({
+      ...prev,
+      paymentMethods: nextPaymentMethods.map(m => ({ ...m })),
+    }));
   }, [storeSettings?.payment_methods]);
 
-  // Print Settings State - synced with storeSettings
-  const [printSettings, setPrintSettings] = useState({
-    paperSize: 'carta',
-    useThermalPrinter: false,
-    thermalPrinterConnected: false,
-    thermalPrinterName: '',
-    pageMargin: '0mm',
-    containerPadding: '4px',
-    logoMarginTop: '6px',
-    logoMarginBottom: '6px',
-    logoWidth: 'auto', // Fix TS error by initializing
-    fontSize: 12, // Default font size for invoice
-  });
-
-  // Sync print settings from database
+  // Sync print settings from database + baseline snapshot
   useEffect(() => {
-    if (storeSettings) {
-      const hasPrinterSaved = Boolean(storeSettings.thermal_printer_name);
+    if (!hasStoreSettings || dirtyStateRef.current.print) return;
 
-      console.log('📡 Cargando configuración de impresora desde DB:', {
-        thermal_printer_name: storeSettings.thermal_printer_name,
-        use_thermal_printer: storeSettings.use_thermal_printer,
-        hasPrinterSaved,
-      });
+    const hasPrinterSaved = Boolean(storeSettings.thermal_printer_name);
 
-      setPrintSettings(prev => {
-        // Load local margin settings
-        let localMargins: any = {};
-        try {
-          localMargins = JSON.parse(localStorage.getItem('print_margins_settings') || '{}');
-        } catch (e) {
-          console.error('Error parsing print_margins_settings', e);
-        }
+    console.log('📡 Cargando configuración de impresora desde DB:', {
+      thermal_printer_name: storeSettings.thermal_printer_name,
+      use_thermal_printer: storeSettings.use_thermal_printer,
+      hasPrinterSaved,
+    });
 
-        return {
-          ...prev,
-          paperSize: storeSettings.paper_size || 'carta',
-          useThermalPrinter: storeSettings.use_thermal_printer ?? false,
-          thermalPrinterName: storeSettings.thermal_printer_name || '',
-          thermalPrinterConnected: hasPrinterSaved,
-          // Prioritize LocalStorage -> DB -> Default
-          pageMargin: localMargins.pageMargin || storeSettings.page_margin || '0mm',
-          containerPadding: localMargins.containerPadding || storeSettings.container_padding || '4px',
-          logoMarginTop: localMargins.logoMarginTop || storeSettings.logo_margin_top || '6px',
-          logoMarginBottom: localMargins.logoMarginBottom || storeSettings.logo_margin_bottom || '6px',
-          logoWidth: localMargins.logoWidth || 'auto', // Load logo width setting
-          fontSize: localMargins.fontSize || storeSettings.invoice_font_size || 12, // Load font size
-        };
-      });
-
-      console.log('✅ Configuración de impresora cargada');
+    let localMargins: any = {};
+    try {
+      localMargins = JSON.parse(localStorage.getItem('print_margins_settings') || '{}');
+    } catch (e) {
+      console.error('Error parsing print_margins_settings', e);
     }
-  }, [storeSettings?.paper_size, storeSettings?.use_thermal_printer, storeSettings?.thermal_printer_name]);
+
+    const nextPrintSettings = {
+      paperSize: storeSettings.paper_size || 'carta',
+      useThermalPrinter: storeSettings.use_thermal_printer ?? false,
+      thermalPrinterName: storeSettings.thermal_printer_name || '',
+      thermalPrinterConnected: hasPrinterSaved,
+      // Prioritize LocalStorage -> DB -> Default
+      pageMargin: localMargins.pageMargin || storeSettings.page_margin || '0mm',
+      containerPadding: localMargins.containerPadding || storeSettings.container_padding || '4px',
+      logoMarginTop: localMargins.logoMarginTop || storeSettings.logo_margin_top || '6px',
+      logoMarginBottom: localMargins.logoMarginBottom || storeSettings.logo_margin_bottom || '6px',
+      logoWidth: localMargins.logoWidth || 'auto',
+      fontSize: localMargins.fontSize || storeSettings.invoice_font_size || 12,
+    };
+
+    setPrintSettings(nextPrintSettings);
+    setSavedSnapshot(prev => ({ ...prev, printSettings: { ...nextPrintSettings } }));
+
+    console.log('✅ Configuración de impresora cargada');
+  }, [
+    hasStoreSettings,
+    storeSettings?.paper_size,
+    storeSettings?.use_thermal_printer,
+    storeSettings?.thermal_printer_name,
+    storeSettings?.page_margin,
+    storeSettings?.container_padding,
+    storeSettings?.logo_margin_top,
+    storeSettings?.logo_margin_bottom,
+    storeSettings?.invoice_font_size,
+  ]);
 
   // Thermal printer dialog state
   const [showPrinterDialog, setShowPrinterDialog] = useState(false);
@@ -464,11 +638,14 @@ const Settings = () => {
       try {
         setLogoUploadError(null);
         // Upload to Supabase storage
-        // Upload to Supabase storage
         const publicUrl = await uploadLogo(file);
         const urlWithTimestamp = `${publicUrl}?t=${Date.now()}`; // Bypass cache
         setLogoPreview(urlWithTimestamp);
-        setCompanyInfo({ ...companyInfo, logo: urlWithTimestamp });
+        setCompanyInfo(prev => ({ ...prev, logo: urlWithTimestamp }));
+        setSavedSnapshot(prev => ({
+          ...prev,
+          companyInfo: { ...prev.companyInfo, logo: urlWithTimestamp },
+        }));
 
         toast({
           title: "Logo subido",
@@ -490,7 +667,11 @@ const Settings = () => {
     try {
       await updateSettings({ logo_url: null });
       setLogoPreview(null);
-      setCompanyInfo({ ...companyInfo, logo: '' });
+      setCompanyInfo(prev => ({ ...prev, logo: '' }));
+      setSavedSnapshot(prev => ({
+        ...prev,
+        companyInfo: { ...prev.companyInfo, logo: '' },
+      }));
 
       toast({
         title: "Logo removido",
@@ -500,114 +681,6 @@ const Settings = () => {
       console.error('Error removing logo:', error);
     }
   };
-
-  // Snapshot for tracking unsaved changes (dirty state)
-  interface SettingsSnapshot {
-    companyInfo: typeof companyInfo;
-    invoiceSettings: typeof invoiceSettings;
-    systemSettings: typeof systemSettings;
-    paymentMethods: PaymentMethod[];
-    printSettings: typeof printSettings;
-    kitchenSettings: typeof kitchenSettings;
-    shopType: string;
-    useDelivery: boolean;
-    useKitchen: boolean;
-    useDigitalServices: boolean;
-    applyLegalTipDefault: boolean;
-  }
-
-  const [savedSnapshot, setSavedSnapshot] = useState<SettingsSnapshot | null>(null);
-  const [isSnapshotReady, setIsSnapshotReady] = useState(false);
-
-  useEffect(() => {
-    if (!companySettingsLoading && !loadingSettings && !isSnapshotReady) {
-      const timer = setTimeout(() => {
-        setSavedSnapshot({
-          companyInfo: { ...companyInfo },
-          invoiceSettings: { ...invoiceSettings },
-          systemSettings: { ...systemSettings },
-          paymentMethods: [...paymentMethods],
-          printSettings: { ...printSettings },
-          kitchenSettings: { ...kitchenSettings },
-          shopType,
-          useDelivery,
-          useKitchen,
-          useDigitalServices,
-          applyLegalTipDefault,
-        });
-        setIsSnapshotReady(true);
-      }, 0);
-      return () => clearTimeout(timer);
-    }
-  }, [
-    companySettingsLoading,
-    loadingSettings,
-    isSnapshotReady,
-    companySettingsDB,
-    storeSettings,
-    companyInfo,
-    invoiceSettings,
-    systemSettings,
-    paymentMethods,
-    printSettings,
-    kitchenSettings,
-    shopType,
-    useDelivery,
-    useKitchen,
-    useDigitalServices,
-    applyLegalTipDefault,
-  ]);
-
-  const isCompanyDirty = useMemo(() => {
-    if (!savedSnapshot) return false;
-    return JSON.stringify(companyInfo) !== JSON.stringify(savedSnapshot.companyInfo);
-  }, [companyInfo, savedSnapshot]);
-
-  const isInvoiceDirty = useMemo(() => {
-    if (!savedSnapshot) return false;
-    return JSON.stringify(invoiceSettings) !== JSON.stringify(savedSnapshot.invoiceSettings);
-  }, [invoiceSettings, savedSnapshot]);
-
-  const isSystemDirty = useMemo(() => {
-    if (!savedSnapshot) return false;
-    return JSON.stringify(systemSettings) !== JSON.stringify(savedSnapshot.systemSettings);
-  }, [systemSettings, savedSnapshot]);
-
-  const isPaymentsDirty = useMemo(() => {
-    if (!savedSnapshot) return false;
-    return JSON.stringify(paymentMethods) !== JSON.stringify(savedSnapshot.paymentMethods);
-  }, [paymentMethods, savedSnapshot]);
-
-  const isPrintDirty = useMemo(() => {
-    if (!savedSnapshot) return false;
-    return JSON.stringify(printSettings) !== JSON.stringify(savedSnapshot.printSettings);
-  }, [printSettings, savedSnapshot]);
-
-  const isKitchenDirty = useMemo(() => {
-    if (!savedSnapshot) return false;
-    return JSON.stringify(kitchenSettings) !== JSON.stringify(savedSnapshot.kitchenSettings);
-  }, [kitchenSettings, savedSnapshot]);
-
-  const isStoreDirty = useMemo(() => {
-    if (!savedSnapshot) return false;
-    return (
-      shopType !== savedSnapshot.shopType ||
-      useDelivery !== savedSnapshot.useDelivery ||
-      useKitchen !== savedSnapshot.useKitchen ||
-      useDigitalServices !== savedSnapshot.useDigitalServices ||
-      applyLegalTipDefault !== savedSnapshot.applyLegalTipDefault
-    );
-  }, [shopType, useDelivery, useKitchen, useDigitalServices, applyLegalTipDefault, savedSnapshot]);
-
-  const isDirty = Boolean(
-    isCompanyDirty ||
-    isInvoiceDirty ||
-    isSystemDirty ||
-    isPaymentsDirty ||
-    isPrintDirty ||
-    isKitchenDirty ||
-    isStoreDirty
-  );
 
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -621,11 +694,10 @@ const Settings = () => {
   }, [isDirty]);
 
   const handleDiscardChanges = () => {
-    if (!savedSnapshot) return;
     setCompanyInfo({ ...savedSnapshot.companyInfo });
     setInvoiceSettings({ ...savedSnapshot.invoiceSettings });
     setSystemSettings({ ...savedSnapshot.systemSettings });
-    setPaymentMethods([...savedSnapshot.paymentMethods]);
+    setPaymentMethods(savedSnapshot.paymentMethods.map(m => ({ ...m })));
     setPrintSettings({ ...savedSnapshot.printSettings });
     setKitchenSettings({ ...savedSnapshot.kitchenSettings });
     setShopType(savedSnapshot.shopType);
@@ -720,17 +792,19 @@ const Settings = () => {
         );
       }
 
-      if (isPrintDirty && !isInvoiceDirty) {
-        localStorage.setItem('print_margins_settings', JSON.stringify({
-          pageMargin: printSettings.pageMargin,
-          containerPadding: printSettings.containerPadding,
-          logoMarginTop: printSettings.logoMarginTop,
-          logoMarginBottom: printSettings.logoMarginBottom,
-          logoWidth: printSettings.logoWidth,
-          fontSize: printSettings.fontSize
-        }));
+      if (isPrintDirty) {
+        if (!isInvoiceDirty) {
+          localStorage.setItem('print_margins_settings', JSON.stringify({
+            pageMargin: printSettings.pageMargin,
+            containerPadding: printSettings.containerPadding,
+            logoMarginTop: printSettings.logoMarginTop,
+            logoMarginBottom: printSettings.logoMarginBottom,
+            logoWidth: printSettings.logoWidth,
+            fontSize: printSettings.fontSize
+          }));
 
-        injectPrintStyles();
+          injectPrintStyles();
+        }
 
         promises.push(
           updateStoreSettings({
@@ -790,7 +864,7 @@ const Settings = () => {
         companyInfo: { ...companyInfo },
         invoiceSettings: { ...invoiceSettings },
         systemSettings: { ...systemSettings },
-        paymentMethods: [...paymentMethods],
+        paymentMethods: paymentMethods.map(m => ({ ...m })),
         printSettings: { ...printSettings },
         kitchenSettings: { ...kitchenSettings },
         shopType,
@@ -955,10 +1029,26 @@ const Settings = () => {
 
       // Update snapshot for the saved section
       setSavedSnapshot(prev => {
-        if (!prev) return null;
         if (section === 'empresa') return { ...prev, companyInfo: { ...companyInfo } };
-        if (section === 'facturas') return { ...prev, invoiceSettings: { ...invoiceSettings }, printSettings: { ...printSettings } };
-        if (section === 'pagos') return { ...prev, paymentMethods: [...paymentMethods] };
+        if (section === 'facturas') {
+          return {
+            ...prev,
+            companyInfo: { ...prev.companyInfo, logoSize: companyInfo.logoSize },
+            invoiceSettings: { ...invoiceSettings },
+            printSettings: { ...printSettings },
+          };
+        }
+        if (section === 'pagos') return { ...prev, paymentMethods: paymentMethods.map(m => ({ ...m })) };
+        if (section === 'productos') {
+          return {
+            ...prev,
+            systemSettings: {
+              ...prev.systemSettings,
+              lowStockAlert: systemSettings.lowStockAlert,
+              lowStockThreshold: systemSettings.lowStockThreshold,
+            },
+          };
+        }
         if (section === 'impresion') return { ...prev, printSettings: { ...printSettings } };
         if (section === 'sistema') return { ...prev, systemSettings: { ...systemSettings } };
         if (section === 'tienda') return { ...prev, shopType, useDelivery, useKitchen, useDigitalServices, applyLegalTipDefault };
@@ -1329,11 +1419,21 @@ const Settings = () => {
   const handlePrinterConnected = async (deviceName: string) => {
     console.log('🖨️ Conectando impresora:', deviceName);
 
-    // Actualizar estado local
+    // Actualizar estado local y snapshot
     setPrintSettings(prev => ({
       ...prev,
       thermalPrinterConnected: true,
       thermalPrinterName: deviceName,
+      useThermalPrinter: true,
+    }));
+    setSavedSnapshot(prev => ({
+      ...prev,
+      printSettings: {
+        ...prev.printSettings,
+        thermalPrinterConnected: true,
+        thermalPrinterName: deviceName,
+        useThermalPrinter: true,
+      },
     }));
 
     // Guardar en la base de datos
@@ -1368,11 +1468,21 @@ const Settings = () => {
     const { thermalPrinter } = await import('@/utils/thermalPrinter');
     await thermalPrinter.disconnect();
 
-    // Actualizar estado local
+    // Actualizar estado local y snapshot
     setPrintSettings(prev => ({
       ...prev,
       thermalPrinterConnected: false,
       thermalPrinterName: '',
+      useThermalPrinter: false,
+    }));
+    setSavedSnapshot(prev => ({
+      ...prev,
+      printSettings: {
+        ...prev.printSettings,
+        thermalPrinterConnected: false,
+        thermalPrinterName: '',
+        useThermalPrinter: false,
+      },
     }));
 
     // Guardar en la base de datos
@@ -2099,9 +2209,15 @@ const Settings = () => {
                 <BankAccountsList
                   allowEdit={true}
                   onAccountsChange={(accounts) => {
-                    setPaymentMethods(prev => prev.map(m =>
-                      (m.id === 'transfer' || m.id === 'bank') ? { ...m, bank_accounts: accounts } : m
-                    ));
+                    const applyAccounts = (methods: PaymentMethod[]) =>
+                      methods.map(m =>
+                        (m.id === 'transfer' || m.id === 'bank') ? { ...m, bank_accounts: accounts } : m
+                      );
+                    setPaymentMethods(applyAccounts);
+                    setSavedSnapshot(prev => ({
+                      ...prev,
+                      paymentMethods: applyAccounts(prev.paymentMethods),
+                    }));
                   }}
                 />
               </div>
@@ -2596,7 +2712,12 @@ const Settings = () => {
   );
 
   const handleSaveAiApiKey = async (apiKey: string | null) => {
-    setSystemSettings(prev => ({ ...prev, aiApiKey: apiKey || '' }));
+    const normalizedKey = apiKey || '';
+    setSystemSettings(prev => ({ ...prev, aiApiKey: normalizedKey }));
+    setSavedSnapshot(prev => ({
+      ...prev,
+      systemSettings: { ...prev.systemSettings, aiApiKey: normalizedKey },
+    }));
     await updateStoreSettings({
       ai_api_key: apiKey
     });
@@ -3743,9 +3864,15 @@ const Settings = () => {
                         <BankAccountsList
                           allowEdit={true}
                           onAccountsChange={(accounts) => {
-                            setPaymentMethods(prev => prev.map(m =>
-                              (m.id === 'transfer' || m.id === 'bank') ? { ...m, bank_accounts: accounts } : m
-                            ));
+                            const applyAccounts = (methods: PaymentMethod[]) =>
+                              methods.map(m =>
+                                (m.id === 'transfer' || m.id === 'bank') ? { ...m, bank_accounts: accounts } : m
+                              );
+                            setPaymentMethods(applyAccounts);
+                            setSavedSnapshot(prev => ({
+                              ...prev,
+                              paymentMethods: applyAccounts(prev.paymentMethods),
+                            }));
                           }}
                         />
                       </div>
