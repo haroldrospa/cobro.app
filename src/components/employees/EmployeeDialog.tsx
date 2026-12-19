@@ -133,7 +133,7 @@ export function EmployeeDialog({ open, onOpenChange, employee }: EmployeeDialogP
             action,
             full_name: values.full_name,
             fullName: values.full_name,
-            email: values.email,
+            email: values.email.trim().toLowerCase(),
             role: values.role,
             is_active: values.is_active,
             includeInPayroll: values.include_in_payroll,

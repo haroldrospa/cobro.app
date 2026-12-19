@@ -47,23 +47,73 @@ serve(async (req) => {
 
         // ── CREATE ──────────────────────────────────────────────────────────
         if (action === "create") {
-            const { email, password, fullName, role, cedula } = payload;
+            const { password, fullName, role, cedula } = payload;
+            const email = String(payload.email || "").trim().toLowerCase();
             let userId: string;
+            let dummyStoreToCleanup: string | null = null;
 
             if (!currentStoreId) throw new Error("No tienes un comercio asociado. Crea uno primero.");
+            if (!email) throw new Error("El correo electrónico es requerido.");
 
             const { data: existingProfile } = await supabaseAdmin
-                .from("profiles").select("id, store_id").eq("email", email).maybeSingle();
+                .from("profiles")
+                .select("id, store_id")
+                .ilike("email", email)
+                .maybeSingle();
 
             if (existingProfile) {
                 userId = existingProfile.id;
                 if (existingProfile.store_id && existingProfile.store_id !== currentStoreId) {
-                    throw new Error("Este correo ya esta registrado en otro comercio.");
+                    // Verificar si la otra tienda es una tienda fantasma vacía creada por el trigger (Mi Comercio USR-...)
+                    const { data: otherStore } = await supabaseAdmin
+                        .from("stores")
+                        .select("id, store_name, owner_id")
+                        .eq("id", existingProfile.store_id)
+                        .maybeSingle();
+
+                    const isDummyStoreName = Boolean(otherStore?.store_name?.startsWith("Mi Comercio USR-"));
+                    const isOwnedByEmployee = otherStore?.owner_id === existingProfile.id;
+
+                    if (otherStore && isDummyStoreName && isOwnedByEmployee) {
+                        const [salesCheck, productsCheck, profilesCheck] = await Promise.all([
+                            supabaseAdmin.from("sales").select("id", { count: "exact", head: true }).eq("store_id", otherStore.id),
+                            supabaseAdmin.from("products").select("id", { count: "exact", head: true }).eq("store_id", otherStore.id),
+                            supabaseAdmin.from("profiles").select("id", { count: "exact", head: true }).eq("store_id", otherStore.id),
+                        ]);
+
+                        const isCompletelyEmpty =
+                            (salesCheck.count ?? 0) === 0 &&
+                            (productsCheck.count ?? 0) === 0 &&
+                            (profilesCheck.count ?? 0) <= 1;
+
+                        if (isCompletelyEmpty) {
+                            dummyStoreToCleanup = otherStore.id;
+                        } else {
+                            throw new Error("Este correo ya está registrado en otro comercio.");
+                        }
+                    } else {
+                        throw new Error("Este correo ya está registrado en otro comercio.");
+                    }
                 }
+
+                // Actualizar contraseña y metadatos en Auth si se proporcionaron
+                const authUpdates: any = {
+                    email_confirm: true,
+                    user_metadata: {
+                        full_name: fullName,
+                        is_employee: true,
+                        store_id: currentStoreId,
+                        role: role || "staff",
+                    },
+                };
+                if (password && password.length >= 6) {
+                    authUpdates.password = password;
+                }
+                await supabaseAdmin.auth.admin.updateUserById(userId, authUpdates);
             } else {
                 const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
                     email, password, email_confirm: true,
-                    user_metadata: { 
+                    user_metadata: {
                         full_name: fullName,
                         is_employee: true,
                         store_id: currentStoreId,
@@ -79,16 +129,11 @@ serve(async (req) => {
                 }
                 if (!newUser.user) throw new Error("Error al crear usuario en Auth.");
                 userId = newUser.user.id;
-
-                // Limpiar cualquier tienda fantasma/dummy que el trigger de Auth haya podido generar
-                try {
-                    await supabaseAdmin.from("stores").delete().eq("owner_id", userId);
-                } catch (cleanupErr: any) {
-                    console.log("Cleanup dummy store skipped:", cleanupErr?.message);
-                }
             }
 
             const dbRole = role || "staff";
+            // IMPORTANTE: Actualizar profiles.store_id ANTES de eliminar cualquier tienda fantasma
+            // para evitar que las FK bloqueen el borrado de la tienda temporal.
             const { error: profileError } = await supabaseAdmin.from("profiles").upsert(
                 { id: userId, email, full_name: fullName, role: dbRole, store_id: currentStoreId, is_active: true, cedula },
                 { onConflict: "id" }
@@ -96,6 +141,33 @@ serve(async (req) => {
             if (profileError) {
                 if (!existingProfile) await supabaseAdmin.auth.admin.deleteUser(userId);
                 throw profileError;
+            }
+
+            // Limpiar tienda fantasma/dummy si el trigger de Auth generó una para este empleado
+            try {
+                const storeIdsToDelete = new Set<string>();
+                if (dummyStoreToCleanup) storeIdsToDelete.add(dummyStoreToCleanup);
+
+                const { data: ownedDummyStores } = await supabaseAdmin
+                    .from("stores")
+                    .select("id")
+                    .eq("owner_id", userId)
+                    .neq("id", currentStoreId);
+
+                for (const st of ownedDummyStores || []) {
+                    storeIdsToDelete.add(st.id);
+                }
+
+                for (const stId of storeIdsToDelete) {
+                    await supabaseAdmin.from("invoice_sequences").delete().eq("store_id", stId);
+                    await supabaseAdmin.from("categories").delete().eq("store_id", stId);
+                    await supabaseAdmin.from("store_settings").delete().eq("store_id", stId);
+                    await supabaseAdmin.from("company_settings").delete().eq("store_id", stId);
+                    await supabaseAdmin.from("company_subscriptions").delete().eq("company_id", stId);
+                    await supabaseAdmin.from("stores").delete().eq("id", stId);
+                }
+            } catch (cleanupErr: any) {
+                console.log("Cleanup dummy store skipped:", cleanupErr?.message);
             }
 
             try {
