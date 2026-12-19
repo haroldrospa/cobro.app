@@ -544,33 +544,18 @@ img {
 }
 
 /* 
- * Touch targets mínimos (Apple HIG: 44x44pt, Google: 48x48dp)
- * Garantiza que todos los elementos interactivos sean tocables cómodamente
+ * Respuesta táctil sin retraso de doble tap en dispositivos táctiles.
+ * No forzamos min-height/min-width global de 44px porque inflaba botones compactos
+ * del POS (carrito, cantidades, badges y opciones) en iPads y tablets respecto a PC.
  */
 @media (pointer: coarse) {
   button,
   [role="button"],
   a,
   select,
-  label[for],
-  input[type="checkbox"],
-  input[type="radio"] {
-    min-height: 44px;
-    min-width: 44px;
-  }
-
-  /* Excepciones: badges, chips y elementos inline pequeños */
-  .badge, [data-badge], .chip {
-    min-height: auto;
-    min-width: auto;
-  }
-
-  /* Inputs y textareas: altura mínima cómoda */
-  input:not([type="checkbox"]):not([type="radio"]),
-  textarea,
-  select {
-    min-height: 44px;
-    /* font-size: 16px ya está en index.html para evitar zoom en iOS */
+  input,
+  textarea {
+    touch-action: manipulation;
   }
 }
 
