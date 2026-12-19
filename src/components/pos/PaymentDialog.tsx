@@ -83,6 +83,14 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
   const [splitMethod, setSplitMethod] = useState('card');
   const [customerSearch, setCustomerSearch] = useState('');
   const [localAmount, setLocalAmount] = useState(amountReceived);
+  const [isAmountFocused, setIsAmountFocused] = useState(false);
+
+  const isTouchDevice = typeof window !== 'undefined' && (
+    'ontouchstart' in window ||
+    navigator.maxTouchPoints > 0 ||
+    window.matchMedia('(pointer: coarse)').matches
+  );
+  const isCompactTouchCash = isTouchDevice && isAmountFocused;
 
   const checkAndSwitchToE32 = useCallback(() => {
     const isInternal = selectedInvoiceType === 'FAC' || (!selectedInvoiceType);
@@ -101,9 +109,12 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
   useEffect(() => {
     if (isOpen) {
       setLocalAmount(amountReceived);
+      setIsAmountFocused(false);
       if (paymentMethod === 'card' || (paymentMethod === 'split' && splitMethod === 'card')) {
         checkAndSwitchToE32();
       }
+    } else {
+      setIsAmountFocused(false);
     }
   }, [isOpen, amountReceived, paymentMethod, splitMethod, checkAndSwitchToE32]);
 
@@ -303,38 +314,52 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
         <DialogContent 
           className="max-w-[460px] sm:max-w-[560px] md:max-w-[620px] mobile-landscape:max-w-[720px] w-[calc(100%-1.25rem)] sm:w-full p-0 overflow-hidden bg-card border border-border/80 rounded-2xl shadow-2xl max-h-[calc(var(--visual-viewport-height,100dvh)-1.25rem)] flex flex-col overscroll-contain"
         >
-          {/* Header: Hero Total Centrado y Destacado */}
-          <div className="p-3 sm:p-4 pb-0 flex-shrink-0">
+          {/* Header: Hero Total Centrado y Destacado (se compacta en 1 línea mientras se escribe con teclado táctil) */}
+          <div className={cn("flex-shrink-0", isCompactTouchCash ? "px-3 pt-2.5 pb-0" : "p-3 sm:p-4 pb-0")}>
             <DialogTitle className="sr-only">Cobrar Venta</DialogTitle>
             <DialogDescription className="sr-only">Seleccione el método de pago y confirme la venta</DialogDescription>
             
-            <div className="flex flex-col items-center justify-center bg-gradient-to-b from-emerald-500/10 via-emerald-500/5 to-transparent dark:from-emerald-500/15 dark:via-emerald-950/20 border border-emerald-500/25 px-4 py-2.5 sm:py-3.5 rounded-2xl text-center relative overflow-hidden shadow-xs">
-              <span className="text-muted-foreground text-[10px] sm:text-xs uppercase font-bold tracking-widest block leading-tight">
-                Total a Pagar
-              </span>
-              <div className="flex items-baseline justify-center gap-1.5 mt-0.5">
-                <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400">RD$</span>
-                <span className="text-2xl sm:text-3xl md:text-4xl font-black text-foreground tracking-tight tabular-nums">
-                  {parseFloat(fullTotals.total).toLocaleString('es-DO', { minimumFractionDigits: 2 })}
+            {isCompactTouchCash ? (
+              <div className="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2 rounded-xl pr-10">
+                <span className="text-muted-foreground text-[11px] uppercase font-bold tracking-wider">
+                  Total a Pagar
                 </span>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">RD$</span>
+                  <span className="text-xl font-black text-foreground tracking-tight tabular-nums">
+                    {parseFloat(fullTotals.total).toLocaleString('es-DO', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
               </div>
-              {parseFloat(totals.legalTip || '0') > 0 && (
-                <span className="text-emerald-600 dark:text-emerald-400 text-[10px] sm:text-[11px] font-bold mt-1 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                  Incluye 10% de Ley (+RD$ {parseFloat(totals.legalTip || '0').toFixed(2)})
+            ) : (
+              <div className="flex flex-col items-center justify-center bg-gradient-to-b from-emerald-500/10 via-emerald-500/5 to-transparent dark:from-emerald-500/15 dark:via-emerald-950/20 border border-emerald-500/25 px-4 py-2.5 sm:py-3.5 rounded-2xl text-center relative overflow-hidden shadow-xs">
+                <span className="text-muted-foreground text-[10px] sm:text-xs uppercase font-bold tracking-widest block leading-tight">
+                  Total a Pagar
                 </span>
-              )}
-              {surchargeAmount > 0 && (
-                <span className="text-destructive text-[9px] sm:text-[10px] font-bold uppercase tracking-wider mt-0.5 inline-block">
-                  + RD$ {surchargeAmount.toLocaleString()} recargo
-                </span>
-              )}
-            </div>
+                <div className="flex items-baseline justify-center gap-1.5 mt-0.5">
+                  <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400">RD$</span>
+                  <span className="text-2xl sm:text-3xl md:text-4xl font-black text-foreground tracking-tight tabular-nums">
+                    {parseFloat(fullTotals.total).toLocaleString('es-DO', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                {parseFloat(totals.legalTip || '0') > 0 && (
+                  <span className="text-emerald-600 dark:text-emerald-400 text-[10px] sm:text-[11px] font-bold mt-1 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
+                    Incluye 10% de Ley (+RD$ {parseFloat(totals.legalTip || '0').toFixed(2)})
+                  </span>
+                )}
+                {surchargeAmount > 0 && (
+                  <span className="text-destructive text-[9px] sm:text-[10px] font-bold uppercase tracking-wider mt-0.5 inline-block">
+                    + RD$ {surchargeAmount.toLocaleString()} recargo
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Body Section */}
-          <div className="p-3 sm:p-4 pt-2.5 sm:pt-3 space-y-3 flex-1 min-h-0 flex flex-col overflow-y-auto">
-          {/* Selector de Método de Pago (Ancho Completo Siempre) */}
-          <div className="shrink-0 space-y-1">
+          <div className={cn("flex-1 min-h-0 flex flex-col overflow-y-auto", isCompactTouchCash ? "px-3 py-2 space-y-2" : "p-3 sm:p-4 pt-2.5 sm:pt-3 space-y-3")}>
+          {/* Selector de Método de Pago (oculto temporalmente mientras se escribe el monto en teclado táctil para que quepa todo sin tapar) */}
+          <div className={cn("shrink-0 space-y-1", isCompactTouchCash && "hidden")}>
             <label className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground block px-0.5">
               Método de Pago
             </label>
@@ -368,7 +393,7 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
             {/* Contenedor adaptativo: 1 columna en PC y móvil vertical / 2 columnas solo en teléfonos horizontales pequeños */}
             <div className="space-y-3 mobile-landscape:grid mobile-landscape:grid-cols-2 mobile-landscape:gap-3 mobile-landscape:space-y-0 items-start">
               {/* Sección Izquierda en mobile-landscape / Superior en PC y móvil vertical */}
-              <div className="space-y-3 flex flex-col">
+              <div className={cn("space-y-3 flex flex-col", isCompactTouchCash && "hidden")}>
                 {/* Selector de Cliente */}
                 <div className="shrink-0 space-y-1">
                   <div className="flex items-center justify-between px-0.5">
@@ -713,7 +738,15 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
                           value={localAmount}
                           onChange={(e) => handleAmountChange(e.target.value)}
                           onFocus={(e) => {
+                            setIsAmountFocused(true);
                             e.target.select();
+                            const target = e.currentTarget;
+                            setTimeout(() => {
+                              target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                            }, 180);
+                          }}
+                          onBlur={() => {
+                            setIsAmountFocused(false);
                           }}
                           className="h-11 sm:h-12 pl-12 pr-4 text-xl sm:text-2xl font-black bg-background border-2 border-border/80 focus-visible:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/20 rounded-xl text-foreground transition-all shadow-inner [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none shrink-0"
                         />
@@ -728,6 +761,7 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
                               variant="outline"
                               size="sm"
                               className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg border border-border/70 text-[11px] sm:text-xs font-bold text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-all shrink-0 gap-1"
+                              onMouseDown={(e) => e.preventDefault()}
                               onClick={() => handleAmountChange('')}
                               title="Borrar monto"
                             >
@@ -745,6 +779,7 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
                                 ? "bg-emerald-500/20 border-emerald-500 text-emerald-600 dark:text-emerald-400 font-black shadow-xs"
                                 : "border-border/80 bg-background hover:bg-muted text-muted-foreground hover:text-foreground"
                             )}
+                            onMouseDown={(e) => e.preventDefault()}
                             onClick={() => handleAmountChange(fullTotal.toString())}
                           >
                             Exacto
@@ -761,6 +796,7 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
                                   ? "bg-emerald-500/20 border-emerald-500 text-emerald-600 dark:text-emerald-400 font-black shadow-xs"
                                   : "border-border/80 bg-background hover:bg-muted text-foreground"
                               )}
+                              onMouseDown={(e) => e.preventDefault()}
                               onClick={() => handleAmountChange(amt.toString())}
                             >
                               RD$ {amt.toLocaleString()}
@@ -837,6 +873,7 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
               <span className="hidden sm:inline-block ml-1.5 text-[10px] opacity-60 font-mono">[Esc]</span>
             </Button>
             <Button
+              onMouseDown={(e) => e.preventDefault()}
               onClick={handleProcessClick}
               className={cn(
                 "h-10 sm:h-11 flex-1 rounded-xl font-black text-xs sm:text-sm shadow-md uppercase tracking-wider transition-all",

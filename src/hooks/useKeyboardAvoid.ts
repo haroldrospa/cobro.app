@@ -59,30 +59,38 @@ export function initGlobalKeyboardAvoid() {
   if (window.visualViewport) {
     let initialHeight = window.visualViewport.height;
 
+    const clearKeyboardVars = () => {
+      if (document.body.classList.contains('keyboard-open')) {
+        document.body.classList.remove('keyboard-open');
+      }
+      document.documentElement.style.removeProperty('--visual-viewport-height');
+      document.documentElement.style.removeProperty('--visual-viewport-offset-top');
+    };
+
     const onResize = () => {
       if (!window.visualViewport) return;
       const currentHeight = window.visualViewport.height;
+      const offsetTop = Math.max(0, Math.round(window.visualViewport.offsetTop || 0));
       const activeTag = document.activeElement?.tagName?.toLowerCase();
       const isInputFocused = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
 
       // Cuando ningún input tiene el foco, la altura actual es la altura real sin teclado
       if (!isInputFocused) {
-        initialHeight = currentHeight;
+        initialHeight = Math.max(currentHeight, window.innerHeight * 0.85);
       }
 
+      const baselineHeight = Math.max(initialHeight, window.innerHeight);
       const threshold = window.innerWidth > window.innerHeight ? 80 : 120;
-      const isKeyboardOpen = isInputFocused && (initialHeight - currentHeight > threshold);
+      const isKeyboardOpen = isInputFocused && (baselineHeight - currentHeight > threshold);
 
       if (isKeyboardOpen) {
         if (!document.body.classList.contains('keyboard-open')) {
           document.body.classList.add('keyboard-open');
         }
         document.documentElement.style.setProperty('--visual-viewport-height', `${Math.round(currentHeight)}px`);
+        document.documentElement.style.setProperty('--visual-viewport-offset-top', `${offsetTop}px`);
       } else {
-        if (document.body.classList.contains('keyboard-open')) {
-          document.body.classList.remove('keyboard-open');
-        }
-        document.documentElement.style.removeProperty('--visual-viewport-height');
+        clearKeyboardVars();
       }
     };
 
@@ -91,6 +99,7 @@ export function initGlobalKeyboardAvoid() {
         if (window.visualViewport) {
           initialHeight = window.visualViewport.height;
         }
+        onResize();
       }, 150);
     };
 
@@ -99,26 +108,35 @@ export function initGlobalKeyboardAvoid() {
     window.addEventListener('orientationchange', onOrientationChange);
     window.addEventListener('resize', onResize);
 
+    const handleFocusIn = () => {
+      setTimeout(onResize, 120);
+      setTimeout(onResize, 320);
+    };
+
     const handleFocusOut = () => {
       setTimeout(() => {
         const activeTag = document.activeElement?.tagName?.toLowerCase();
         const isInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
         if (!isInput) {
-          document.body.classList.remove('keyboard-open');
-          document.documentElement.style.removeProperty('--visual-viewport-height');
+          clearKeyboardVars();
+          if (window.scrollY > 0 && document.body.hasAttribute('data-scroll-locked')) {
+            window.scrollTo(0, 0);
+          }
         }
-      }, 100);
+      }, 120);
     };
 
+    document.addEventListener('focusin', handleFocusIn, { passive: true });
     document.addEventListener('focusout', handleFocusOut, { passive: true });
 
     return () => {
       window.visualViewport?.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('scroll', onResize);
       window.removeEventListener('orientationchange', onOrientationChange);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('focusin', handleFocusIn);
       document.removeEventListener('focusout', handleFocusOut);
-      document.body.classList.remove('keyboard-open');
-      document.documentElement.style.removeProperty('--visual-viewport-height');
+      clearKeyboardVars();
     };
   }
 }
