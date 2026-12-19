@@ -2783,6 +2783,7 @@ const POSContent: React.FC = () => {
 
     return [
       ...(hasDigitalServices ? [{ name: 'Servicios Digitales', href: '/servicios-digitales', icon: Smartphone }] : []),
+      { name: 'Asistencia', href: '/attendance', icon: Clock },
       { name: 'Administración', href: '/dashboard', icon: Home }
     ];
   }, [profile, hasKitchenDisplay, hasDigitalServices]);

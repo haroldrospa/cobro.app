@@ -204,6 +204,7 @@ export const useOpenSession = () => {
             queryClient.setQueryData(['active-cash-session'], newItem);
             queryClient.invalidateQueries({ queryKey: ['active-cash-session'] });
             queryClient.invalidateQueries({ queryKey: ['cash-session-history'] });
+            queryClient.invalidateQueries({ queryKey: ['employee-attendance'] });
         }
     });
 };
@@ -285,6 +286,7 @@ export const useCloseSession = () => {
             queryClient.setQueryData(['active-cash-session'], null);
             queryClient.invalidateQueries({ queryKey: ['active-cash-session'] });
             queryClient.invalidateQueries({ queryKey: ['cash-session-history'] });
+            queryClient.invalidateQueries({ queryKey: ['employee-attendance'] });
             queryClient.invalidateQueries({ queryKey: ['daily-closings'] }); // If we link reporting to this
         }
     });

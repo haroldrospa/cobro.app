@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Home, ShoppingCart, Package, Users, FileText, BarChart, Settings, Menu, ChevronDown, ChevronRight, LogOut, Store, User, Briefcase, Database, CloudUpload, X, Bike, ChefHat, Truck, Landmark, Sparkles, MessageSquarePlus, Smartphone } from 'lucide-react';
+import { Home, ShoppingCart, Package, Users, FileText, BarChart, Settings, Menu, ChevronDown, ChevronRight, LogOut, Store, User, Briefcase, Database, CloudUpload, X, Bike, ChefHat, Truck, Landmark, Sparkles, MessageSquarePlus, Smartphone, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -156,6 +156,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       { name: 'Contabilidad', href: '/accounting', icon: FileText },
       { name: 'Banco', href: '/banco', icon: Landmark },
       { name: 'Empleados', href: '/employees', icon: Users },
+      { name: 'Asistencia', href: '/attendance', icon: Clock },
       { name: 'Nómina', href: '/payroll', icon: Briefcase },
       { name: 'Plan y Usuario', href: '/subscription', icon: User },
       { name: 'Configuración', href: '/settings', icon: Settings },
@@ -183,7 +184,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       },
       {
         title: 'Administración',
-        items: pick(['/employees', '/payroll', '/subscription', '/settings', '/admin/super-panel']),
+        items: pick(['/employees', '/attendance', '/payroll', '/subscription', '/settings', '/admin/super-panel']),
       },
     ].filter(g => g.items.length > 0);
 

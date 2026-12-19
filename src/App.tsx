@@ -43,6 +43,8 @@ const StoreSuspended = lazy(() => import("./pages/StoreSuspended"));
 const Delivery = lazy(() => import("./components/Delivery"));
 const Kitchen = lazy(() => import("./components/KitchenDisplay"));
 const CustomerDisplay = lazy(() => import("./pages/CustomerDisplay"));
+const Attendance = lazy(() => import("./components/Attendance"));
+const AttendanceKiosk = lazy(() => import("./pages/AttendanceKiosk"));
 const DigitalServicesDashboard = lazy(() => import("./components/DigitalServicesDashboard"));
 // Landing ya no se importa acá directo — ver RootRoute, que revisa la sesión
 // antes de decidir si hace falta cargarla (evita bajar la landing completa
@@ -215,6 +217,10 @@ const App = () => {
               <Route path="/display" element={<Suspense fallback={<PageLoader />}><CustomerDisplay /></Suspense>} />
               <Route path="/cfd" element={<Suspense fallback={<PageLoader />}><CustomerDisplay /></Suspense>} />
 
+              {/* Kiosko de Asistencia con Reconocimiento Facial (Dispositivo móvil vinculado por QR) */}
+              <Route path="/asistencia-camara" element={<Suspense fallback={<PageLoader />}><AttendanceKiosk /></Suspense>} />
+              <Route path="/kiosko-asistencia" element={<Suspense fallback={<PageLoader />}><AttendanceKiosk /></Suspense>} />
+
               {/* Full-screen protected routes - NO Layout header */}
               <Route
                 path="/kitchen"
@@ -275,6 +281,8 @@ const App = () => {
                           <Route path="/reports" element={<Reports />} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/employees" element={<Employees />} />
+                          <Route path="/attendance" element={<Attendance />} />
+                          <Route path="/asistencia" element={<Attendance />} />
                           <Route path="/mi-tienda" element={<MiTienda />} />
                           <Route path="/accounting" element={<Accounting />} />
                           <Route path="/banco" element={<Bank />} />
