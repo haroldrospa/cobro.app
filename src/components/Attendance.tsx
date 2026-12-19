@@ -44,6 +44,7 @@ import {
 } from '@/hooks/useAttendance';
 import { FaceEnrollmentDialog } from '@/components/attendance/FaceEnrollmentDialog';
 import { AttendanceKioskDialog } from '@/components/attendance/AttendanceKioskDialog';
+import { preloadFaceModels } from '@/services/faceRecognitionService';
 import { cn } from '@/lib/utils';
 
 type DatePreset = 'today' | 'week' | 'biweekly' | 'month' | 'custom';
@@ -95,6 +96,12 @@ const Attendance: React.FC = () => {
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 30000);
     return () => clearInterval(t);
+  }, []);
+
+  // Pre-cargar modelos de IA facial en segundo plano para que "Registrar Rostro" sea instantáneo
+  useEffect(() => {
+    const t = setTimeout(() => preloadFaceModels(), 700);
+    return () => clearTimeout(t);
   }, []);
 
   // Compute selected date range

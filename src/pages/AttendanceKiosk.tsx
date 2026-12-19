@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import {
   ensureFaceModelsLoaded,
+  detectFacePoseFast,
   detectSingleFaceDescriptor,
   matchFaceDescriptor,
   EnrolledFaceCandidate,
@@ -182,19 +183,22 @@ const AttendanceKiosk: React.FC = () => {
     stopCamera();
 
     try {
-      setStatusMessage('Activando cámara...');
+      setStatusMessage('Activando cámara e IA facial...');
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error('Tu navegador no permite acceso a la cámara. Abre este enlace en Safari o Chrome con HTTPS.');
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: mode,
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-        },
-        audio: false,
-      });
+      const [stream] = await Promise.all([
+        navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: mode,
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+          },
+          audio: false,
+        }),
+        ensureFaceModelsLoaded((msg) => setStatusMessage(msg)),
+      ]);
 
       streamRef.current = stream;
       if (videoRef.current) {
@@ -202,7 +206,6 @@ const AttendanceKiosk: React.FC = () => {
         await videoRef.current.play();
       }
 
-      await ensureFaceModelsLoaded((msg) => setStatusMessage(msg));
       setCameraReady(true);
       setStatusMessage('Mira a la cámara para marcar Entrada o Salida');
     } catch (err: any) {
@@ -226,10 +229,11 @@ const AttendanceKiosk: React.FC = () => {
     return () => stopCamera();
   }, [bundleError, loadingBundle, enrollingEmp, facingMode, startCamera, stopCamera]);
 
-  // Continuous recognition loop
+  // Continuous 2-stage fast recognition loop (Stage 1: ~15ms pose check, Stage 2: 128-D match only when aligned)
   useEffect(() => {
     if (!cameraReady || bundleError || enrollingEmp) return;
 
+    let cancelled = false;
     const enrolledCandidates: EnrolledFaceCandidate[] = employees
       .filter((e) => e.has_face && e.descriptors)
       .map((e) => ({
@@ -238,95 +242,140 @@ const AttendanceKiosk: React.FC = () => {
         descriptors: e.descriptors,
       }));
 
-    const interval = setInterval(async () => {
-      if (isScanningRef.current || !videoRef.current || videoRef.current.readyState < 2) return;
-      if (enrolledCandidates.length === 0) {
-        setStatusMessage('Sin rostros registrados aún. Toca "Registrar Rostro" abajo.');
-        return;
-      }
+    const scanLoop = async () => {
+      while (!cancelled) {
+        const video = videoRef.current;
+        if (!video || video.readyState < 2 || isScanningRef.current) {
+          await new Promise((r) => setTimeout(r, 120));
+          continue;
+        }
 
-      isScanningRef.current = true;
-      try {
-        const detected = await detectSingleFaceDescriptor(videoRef.current);
-        if (!detected) {
+        if (enrolledCandidates.length === 0) {
           setFaceInFrame(false);
-          return;
-        }
-        setFaceInFrame(true);
-
-        const match = matchFaceDescriptor(detected.descriptor, enrolledCandidates, 0.50);
-        if (!match) {
-          setStatusMessage('Rostro detectado, pero no coincide con ningún empleado registrado.');
-          return;
+          setStatusMessage('Sin rostros registrados aún. Toca "Registrar Rostro" arriba.');
+          await new Promise((r) => setTimeout(r, 600));
+          continue;
         }
 
-        // Client-side cooldown (12s) before even hitting server
-        const lastLocal = localCooldownRef.current.get(match.employeeId) || 0;
-        if (Date.now() - lastLocal < 12000) {
-          return;
+        isScanningRef.current = true;
+        try {
+          // Stage 1: Ultra-fast face presence & alignment (~15ms)
+          const pose = await detectFacePoseFast(video);
+          if (cancelled) break;
+
+          if (!pose) {
+            setFaceInFrame(false);
+            setStatusMessage('Mira a la cámara para marcar Entrada o Salida');
+            isScanningRef.current = false;
+            await new Promise((r) => setTimeout(r, 160));
+            continue;
+          }
+
+          setFaceInFrame(true);
+          if (!pose.isAligned && pose.guidance) {
+            setStatusMessage(pose.guidance);
+            isScanningRef.current = false;
+            await new Promise((r) => setTimeout(r, 140));
+            continue;
+          }
+
+          // Stage 2: Extract 128-D descriptor only for aligned face
+          const detected = await detectSingleFaceDescriptor(video);
+          if (cancelled) break;
+
+          if (!detected) {
+            isScanningRef.current = false;
+            await new Promise((r) => setTimeout(r, 140));
+            continue;
+          }
+
+          const match = matchFaceDescriptor(detected.descriptor, enrolledCandidates, 0.50);
+          if (!match) {
+            setStatusMessage('Rostro no reconocido. Si eres nuevo, regístrate arriba.');
+            isScanningRef.current = false;
+            await new Promise((r) => setTimeout(r, 320));
+            continue;
+          }
+
+          // Client-side cooldown (12s) before hitting server
+          const lastLocal = localCooldownRef.current.get(match.employeeId) || 0;
+          if (Date.now() - lastLocal < 12000) {
+            isScanningRef.current = false;
+            await new Promise((r) => setTimeout(r, 300));
+            continue;
+          }
+          localCooldownRef.current.set(match.employeeId, Date.now());
+
+          const matchedEmp = employees.find((e) => e.id === match.employeeId);
+          setStatusMessage(`Reconocido: ${match.employeeName}...`);
+
+          const { data: res, error } = await (supabase.rpc('kiosk_punch_attendance' as any, {
+            p_token: token,
+            p_profile_id: match.employeeId,
+            p_confidence: match.confidence,
+            p_mode: punchMode,
+          }) as any);
+
+          if (cancelled) break;
+
+          if (error || res?.error) {
+            if (soundEnabled) playFeedbackTone('warn');
+            setFeedback({
+              type: 'error',
+              employeeName: match.employeeName,
+              message: res?.error || error?.message || 'Error al registrar marcaje',
+              avatar: matchedEmp?.avatar_preview,
+            });
+          } else if (res?.cooldown || res?.already_in || res?.not_clocked_in) {
+            if (soundEnabled) playFeedbackTone('warn');
+            setFeedback({
+              type: 'info',
+              employeeName: res.employee_name || match.employeeName,
+              message: res.message || 'Marcaje reciente detectado',
+              avatar: matchedEmp?.avatar_preview,
+            });
+          } else if (res?.action === 'clock_in') {
+            if (soundEnabled) playFeedbackTone('in');
+            navigator.vibrate?.([20, 40, 60]);
+            setFeedback({
+              type: 'clock_in',
+              employeeName: res.employee_name,
+              message: 'ENTRADA REGISTRADA',
+              subtext: `${format(new Date(res.clock_in), 'hh:mm a')} · Coincidencia ${Math.round(match.confidence * 100)}%`,
+              avatar: matchedEmp?.avatar_preview,
+            });
+            fetchBundle();
+          } else if (res?.action === 'clock_out') {
+            if (soundEnabled) playFeedbackTone('out');
+            navigator.vibrate?.([20, 40, 60]);
+            setFeedback({
+              type: 'clock_out',
+              employeeName: res.employee_name,
+              message: 'SALIDA REGISTRADA',
+              subtext: `Turno: ${formatMinutesToHours(res.duration_minutes || 0)} · ${format(new Date(res.clock_out), 'hh:mm a')}`,
+              avatar: matchedEmp?.avatar_preview,
+            });
+            fetchBundle();
+          }
+
+          await new Promise((r) => setTimeout(r, 3400));
+          if (!cancelled) {
+            setFeedback(null);
+            setStatusMessage('Mira a la cámara para marcar Entrada o Salida');
+          }
+        } catch (err) {
+          console.warn('[AttendanceKiosk] Scan frame error:', err);
+          await new Promise((r) => setTimeout(r, 250));
+        } finally {
+          isScanningRef.current = false;
         }
-        localCooldownRef.current.set(match.employeeId, Date.now());
-
-        const matchedEmp = employees.find((e) => e.id === match.employeeId);
-        setStatusMessage(`Reconocido: ${match.employeeName}. Registrando marcaje...`);
-
-        const { data: res, error } = await (supabase.rpc('kiosk_punch_attendance' as any, {
-          p_token: token,
-          p_profile_id: match.employeeId,
-          p_confidence: match.confidence,
-          p_mode: punchMode,
-        }) as any);
-
-        if (error || res?.error) {
-          if (soundEnabled) playFeedbackTone('warn');
-          setFeedback({
-            type: 'error',
-            employeeName: match.employeeName,
-            message: res?.error || error?.message || 'Error al registrar marcaje',
-            avatar: matchedEmp?.avatar_preview,
-          });
-        } else if (res?.cooldown || res?.already_in || res?.not_clocked_in) {
-          if (soundEnabled) playFeedbackTone('warn');
-          setFeedback({
-            type: 'info',
-            employeeName: res.employee_name || match.employeeName,
-            message: res.message || 'Marcaje reciente detectado',
-            avatar: matchedEmp?.avatar_preview,
-          });
-        } else if (res?.action === 'clock_in') {
-          if (soundEnabled) playFeedbackTone('in');
-          setFeedback({
-            type: 'clock_in',
-            employeeName: res.employee_name,
-            message: 'ENTRADA REGISTRADA',
-            subtext: `${format(new Date(res.clock_in), 'hh:mm a')} · Coincidencia ${Math.round(match.confidence * 100)}%`,
-            avatar: matchedEmp?.avatar_preview,
-          });
-          fetchBundle();
-        } else if (res?.action === 'clock_out') {
-          if (soundEnabled) playFeedbackTone('out');
-          setFeedback({
-            type: 'clock_out',
-            employeeName: res.employee_name,
-            message: 'SALIDA REGISTRADA',
-            subtext: `Turno: ${formatMinutesToHours(res.duration_minutes || 0)} · ${format(new Date(res.clock_out), 'hh:mm a')}`,
-            avatar: matchedEmp?.avatar_preview,
-          });
-          fetchBundle();
-        }
-
-        setTimeout(() => {
-          setFeedback(null);
-          setStatusMessage('Mira a la cámara para marcar Entrada o Salida');
-        }, 4200);
-      } catch (err) {
-        console.warn('[AttendanceKiosk] Scan frame error:', err);
-      } finally {
-        isScanningRef.current = false;
       }
-    }, 550);
+    };
 
-    return () => clearInterval(interval);
+    scanLoop();
+    return () => {
+      cancelled = true;
+    };
   }, [cameraReady, bundleError, enrollingEmp, employees, token, punchMode, soundEnabled, fetchBundle]);
 
   const enrolledCount = employees.filter((e) => e.has_face).length;
@@ -454,17 +503,36 @@ const AttendanceKiosk: React.FC = () => {
                 )}
               />
 
-              {/* Face target frame */}
+              {/* Apple Face ID 60-tick circular radial target ring */}
               {cameraReady && !cameraError && !feedback && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                   <div
                     className={cn(
-                      'w-52 h-64 sm:w-64 sm:h-80 rounded-[48%] border-2 transition-all duration-300',
-                      faceInFrame
-                        ? 'border-emerald-400 scale-105 shadow-[0_0_32px_rgba(16,185,129,0.45)]'
-                        : 'border-white/35 border-dashed'
+                      'relative w-60 h-60 sm:w-72 sm:h-72 flex items-center justify-center transition-transform duration-300',
+                      faceInFrame ? 'scale-105' : 'scale-100'
                     )}
-                  />
+                  >
+                    <svg viewBox="0 0 280 280" className="w-full h-full">
+                      {Array.from({ length: 60 }).map((_, i) => {
+                        const rad = (((i * 360) / 60 - 90) * Math.PI) / 180;
+                        const innerR = faceInFrame ? 118 : 122;
+                        const outerR = faceInFrame ? 134 : 132;
+                        return (
+                          <line
+                            key={i}
+                            x1={140 + innerR * Math.cos(rad)}
+                            y1={140 + innerR * Math.sin(rad)}
+                            x2={140 + outerR * Math.cos(rad)}
+                            y2={140 + outerR * Math.sin(rad)}
+                            stroke={faceInFrame ? '#34d399' : 'rgba(255,255,255,0.32)'}
+                            strokeWidth={faceInFrame ? 3 : 2}
+                            strokeLinecap="round"
+                            style={{ transition: 'stroke 180ms ease, stroke-width 180ms ease' }}
+                          />
+                        );
+                      })}
+                    </svg>
+                  </div>
                 </div>
               )}
 

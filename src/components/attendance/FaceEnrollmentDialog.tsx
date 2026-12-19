@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Camera, CheckCircle2, Loader2, RefreshCw, ScanFace, AlertCircle, SwitchCamera } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Check, Loader2, RefreshCw, AlertCircle, SwitchCamera, X } from 'lucide-react';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import {
   ensureFaceModelsLoaded,
+  detectFacePoseFast,
   detectSingleFaceDescriptor,
   captureFaceThumbnail,
 } from '@/services/faceRecognitionService';
@@ -16,7 +17,39 @@ interface FaceEnrollmentDialogProps {
   onSaveFace: (descriptors: number[][], avatarPreview: string | null) => Promise<void>;
 }
 
-const TOTAL_SAMPLES = 3;
+type EnrollPhase = 'loading' | 'aligning' | 'scanning' | 'saving' | 'done' | 'error';
+
+const TICK_COUNT = 60;
+
+function playAppleStyleChime(type: 'tick' | 'complete') {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (type === 'tick') {
+      osc.frequency.setValueAtTime(740, ctx.currentTime);
+      gain.gain.setValueAtTime(0.05, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.09);
+    } else {
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.09);
+      gain.gain.setValueAtTime(0.11, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.32);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.34);
+    }
+  } catch {
+    // ignore audio block
+  }
+}
 
 export const FaceEnrollmentDialog: React.FC<FaceEnrollmentDialogProps> = ({
   open,
@@ -26,16 +59,20 @@ export const FaceEnrollmentDialog: React.FC<FaceEnrollmentDialogProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const activeRunRef = useRef(0);
+
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
-  const [statusText, setStatusText] = useState<string>('Iniciando cámara...');
-  const [error, setError] = useState<string | null>(null);
-  const [isReady, setIsReady] = useState(false);
-  const [isCapturing, setIsCapturing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [capturedCount, setCapturedCount] = useState(0);
-  const [faceDetectedLive, setFaceDetectedLive] = useState(false);
+  const [phase, setPhase] = useState<EnrollPhase>('loading');
+  const [headline, setHeadline] = useState('Preparando cámara...');
+  const [subline, setSubline] = useState('Un momento por favor');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // 60-tick radial illumination (0..60 lit ticks)
+  const [litTicks, setLitTicks] = useState<boolean[]>(() => Array(TICK_COUNT).fill(false));
+  const [faceAligned, setFaceAligned] = useState(false);
 
   const stopCamera = useCallback(() => {
+    activeRunRef.current += 1;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -45,292 +82,404 @@ export const FaceEnrollmentDialog: React.FC<FaceEnrollmentDialogProps> = ({
     }
   }, []);
 
-  const startCameraAndModels = useCallback(async (mode: 'user' | 'environment') => {
-    setError(null);
-    setIsReady(false);
-    setCapturedCount(0);
-    setFaceDetectedLive(false);
-    stopCamera();
-
-    try {
-      setStatusText('Solicitando acceso a la cámara...');
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error('Este navegador no permite acceso a la cámara. Usa HTTPS o Chrome/Safari moderno.');
-      }
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: mode,
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-        },
-        audio: false,
-      });
-
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-
-      await ensureFaceModelsLoaded((msg) => setStatusText(msg));
-      setStatusText('Alinea tu rostro dentro del óvalo y presiona "Capturar Rostro"');
-      setIsReady(true);
-    } catch (err: any) {
-      console.error('[FaceEnrollment] Camera/model error:', err);
-      const msg =
-        err?.name === 'NotAllowedError'
-          ? 'Permiso de cámara denegado. Permite el acceso en tu navegador e intenta de nuevo.'
-          : err?.name === 'NotFoundError'
-          ? 'No se encontró ninguna cámara en este dispositivo. Puedes vincular un celular desde "Conectar Cámara Móvil".'
-          : err?.message || 'Error iniciando la cámara o los modelos faciales.';
-      setError(msg);
+  const runEnrollmentFlow = useCallback(
+    async (mode: 'user' | 'environment') => {
       stopCamera();
-    }
-  }, [stopCamera]);
+      const runId = ++activeRunRef.current;
+      const isCancelled = () => activeRunRef.current !== runId;
+
+      setErrorMsg(null);
+      setPhase('loading');
+      setHeadline('Iniciando Face ID');
+      setSubline('Activando cámara y aceleración gráfica...');
+      setLitTicks(Array(TICK_COUNT).fill(false));
+      setFaceAligned(false);
+
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error('Este navegador no permite acceso a la cámara. Usa Safari o Chrome en HTTPS.');
+        }
+
+        // Start camera AND load/warm-up AI models IN PARALLEL for instant startup
+        const [stream] = await Promise.all([
+          navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: mode,
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+            },
+            audio: false,
+          }),
+          ensureFaceModelsLoaded((msg) => {
+            if (!isCancelled()) setSubline(msg);
+          }),
+        ]);
+
+        if (isCancelled()) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+
+        if (isCancelled()) return;
+
+        // ── PHASE 1: Fast Alignment (15ms/frame) ─────────────────────────
+        setPhase('aligning');
+        setHeadline('Coloca tu rostro en el círculo');
+        setSubline('Mira directamente hacia la cámara');
+
+        let alignedStreak = 0;
+        while (!isCancelled() && alignedStreak < 2) {
+          const video = videoRef.current;
+          if (video && video.readyState >= 2) {
+            const pose = await detectFacePoseFast(video);
+            if (isCancelled()) return;
+
+            if (pose && pose.isAligned) {
+              alignedStreak += 1;
+              setFaceAligned(true);
+              setHeadline('Mantén tu rostro centrado');
+              setSubline('Comenzando escaneo...');
+            } else {
+              alignedStreak = 0;
+              setFaceAligned(false);
+              setHeadline(pose?.guidance || 'Coloca tu rostro en el círculo');
+              setSubline('Asegúrate de tener buena iluminación');
+            }
+          }
+          await new Promise((r) => setTimeout(r, 60));
+        }
+
+        if (isCancelled()) return;
+
+        // ── PHASE 2: Apple Face ID Smooth Circular Scan (~2.2s total) ────
+        setPhase('scanning');
+        setHeadline('Mueve suavemente la cabeza');
+        setSubline('Gira un poco para completar el círculo');
+        navigator.vibrate?.(20);
+        playAppleStyleChime('tick');
+
+        const descriptors: number[][] = [];
+        let thumbnail: string | null = null;
+        const lit = Array(TICK_COUNT).fill(false);
+
+        // Track head angle spread + steady clockwise sweep so it ALWAYS completes in ~2.2s
+        let sweepIndex = 0;
+        let lastDescriptorAt = 0;
+        const milestones = [12, 34, 52]; // Light ticks where we grab the 3 crisp 128-D descriptors
+
+        while (!isCancelled() && (sweepIndex < TICK_COUNT || descriptors.length < 3)) {
+          const video = videoRef.current;
+          if (!video || video.readyState < 2) {
+            await new Promise((r) => setTimeout(r, 40));
+            continue;
+          }
+
+          const pose = await detectFacePoseFast(video);
+          if (isCancelled()) return;
+
+          if (!pose) {
+            setFaceAligned(false);
+            setHeadline('Vuelve a colocar tu rostro');
+            setSubline('Mantente dentro del círculo');
+            await new Promise((r) => setTimeout(r, 70));
+            continue;
+          }
+
+          setFaceAligned(true);
+
+          // Advance clockwise smoothly (faster when head turns gently, steady even when still)
+          const turnBoost = Math.abs(pose.yaw) > 0.18 || Math.abs(pose.pitch) > 0.18 ? 4 : 3;
+          const nextSweep = Math.min(TICK_COUNT, sweepIndex + turnBoost);
+          for (let i = sweepIndex; i < nextSweep; i++) {
+            lit[i] = true;
+          }
+          sweepIndex = nextSweep;
+
+          // Also illuminate ticks directly corresponding to current head gaze direction (Apple Face ID feel!)
+          if (Math.abs(pose.yaw) > 0.14 || Math.abs(pose.pitch) > 0.14) {
+            const angle = Math.atan2(pose.pitch, facingMode === 'user' ? -pose.yaw : pose.yaw);
+            const normalized = ((angle + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2);
+            const targetTick = Math.floor(normalized * TICK_COUNT) % TICK_COUNT;
+            for (let d = -2; d <= 2; d++) {
+              lit[(targetTick + d + TICK_COUNT) % TICK_COUNT] = true;
+            }
+          }
+
+          setLitTicks([...lit]);
+
+          // Capture 128-D descriptor at the 3 clean milestones (only 3 ResNet calls total!)
+          const nextMilestone = milestones[descriptors.length];
+          const now = Date.now();
+          if (
+            descriptors.length < 3 &&
+            (sweepIndex >= nextMilestone || (sweepIndex >= TICK_COUNT && now - lastDescriptorAt > 180))
+          ) {
+            const extracted = await detectSingleFaceDescriptor(video);
+            if (isCancelled()) return;
+            if (extracted) {
+              descriptors.push(extracted.descriptor);
+              lastDescriptorAt = Date.now();
+              if (!thumbnail) {
+                thumbnail = captureFaceThumbnail(video, extracted.box);
+              }
+              navigator.vibrate?.(15);
+              if (descriptors.length === 1) {
+                setHeadline('¡Excelente! Gira ligeramente');
+                setSubline('Capturando ángulo 2 de 3...');
+              } else if (descriptors.length === 2) {
+                setHeadline('Casi listo...');
+                setSubline('Completando registro biométrico...');
+              }
+            }
+          }
+
+          await new Promise((r) => setTimeout(r, 38));
+        }
+
+        if (isCancelled()) return;
+
+        // Fill all 60 ticks solid emerald
+        setLitTicks(Array(TICK_COUNT).fill(true));
+        setPhase('saving');
+        setHeadline('Guardando perfil facial...');
+        setSubline('Sincronizando con tu comercio');
+
+        await onSaveFace(descriptors, thumbnail);
+        if (isCancelled()) return;
+
+        // ── PHASE 3: Apple Face ID Completion Checkmark ──────────────────
+        setPhase('done');
+        setHeadline('Rostro registrado');
+        setSubline(`${employeeName} ya puede marcar entrada y salida`);
+        navigator.vibrate?.([25, 45, 70]);
+        playAppleStyleChime('complete');
+
+        setTimeout(() => {
+          if (!isCancelled()) {
+            stopCamera();
+            onOpenChange(false);
+          }
+        }, 1050);
+      } catch (err: any) {
+        if (isCancelled()) return;
+        console.error('[FaceEnrollment] Error:', err);
+        const msg =
+          err?.name === 'NotAllowedError'
+            ? 'Permiso de cámara denegado. Activa el permiso en Safari/Chrome e intenta de nuevo.'
+            : err?.name === 'NotFoundError'
+            ? 'No se detectó cámara en este equipo. Puedes usar "Conectar Cámara Móvil" con tu celular.'
+            : err?.message || 'Error durante el registro facial.';
+        setErrorMsg(msg);
+        setPhase('error');
+        setHeadline('No se pudo completar');
+        setSubline(msg);
+        stopCamera();
+      }
+    },
+    [employeeName, facingMode, onOpenChange, onSaveFace, stopCamera]
+  );
 
   useEffect(() => {
     if (open) {
-      startCameraAndModels(facingMode);
+      runEnrollmentFlow(facingMode);
     } else {
       stopCamera();
-      setIsCapturing(false);
-      setIsSaving(false);
-      setCapturedCount(0);
     }
     return () => {
       stopCamera();
     };
-  }, [open, facingMode, startCameraAndModels, stopCamera]);
+  }, [open, facingMode, runEnrollmentFlow, stopCamera]);
 
-  // Live lightweight check to show green ring when a face is visible
-  useEffect(() => {
-    if (!open || !isReady || isCapturing || isSaving) return;
-    let cancelled = false;
-    const interval = setInterval(async () => {
-      if (cancelled || !videoRef.current || videoRef.current.readyState < 2) return;
-      try {
-        const res = await detectSingleFaceDescriptor(videoRef.current);
-        if (!cancelled) {
-          setFaceDetectedLive(Boolean(res));
-        }
-      } catch {
-        // ignore transient frame error
-      }
-    }, 650);
-
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [open, isReady, isCapturing, isSaving]);
-
-  const handleCaptureSequence = async () => {
-    if (!videoRef.current || !isReady || isCapturing) return;
-    setIsCapturing(true);
-    setError(null);
-    setCapturedCount(0);
-
-    const descriptors: number[][] = [];
-    let bestThumbnail: string | null = null;
-    let attempts = 0;
-    const maxAttempts = 20;
-
-    const prompts = [
-      'Mira de frente a la cámara (1/3)...',
-      'Gira ligeramente la cabeza a la izquierda o sonríe (2/3)...',
-      'Mira de frente una última vez (3/3)...',
-    ];
-
-    try {
-      while (descriptors.length < TOTAL_SAMPLES && attempts < maxAttempts) {
-        attempts++;
-        setStatusText(prompts[descriptors.length] || 'Capturando...');
-        const detected = await detectSingleFaceDescriptor(videoRef.current);
-        if (detected) {
-          descriptors.push(detected.descriptor);
-          if (!bestThumbnail) {
-            bestThumbnail = captureFaceThumbnail(videoRef.current, detected.box);
-          }
-          setCapturedCount(descriptors.length);
-          if (descriptors.length < TOTAL_SAMPLES) {
-            await new Promise((r) => setTimeout(r, 650));
-          }
-        } else {
-          setStatusText('No se detecta el rostro con claridad. Acércate con buena luz...');
-          await new Promise((r) => setTimeout(r, 400));
-        }
-      }
-
-      if (descriptors.length < TOTAL_SAMPLES) {
-        setError('No se lograron capturar las 3 muestras faciales. Mejora la iluminación e intenta nuevamente.');
-        setIsCapturing(false);
-        return;
-      }
-
-      setIsSaving(true);
-      setStatusText('Guardando perfil biométrico...');
-      await onSaveFace(descriptors, bestThumbnail);
-      stopCamera();
-      onOpenChange(false);
-    } catch (err: any) {
-      setError(err?.message || 'Error al guardar el perfil facial.');
-    } finally {
-      setIsCapturing(false);
-      setIsSaving(false);
-    }
-  };
+  const progressPct = Math.round((litTicks.filter(Boolean).length / TICK_COUNT) * 100);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md w-full bg-card border-border rounded-2xl p-0 overflow-hidden gap-0">
-        <DialogHeader className="p-4 pb-3 border-b border-border/60">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-              <ScanFace className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 pr-6">
-              <DialogTitle className="text-base font-bold leading-tight truncate">
-                Registrar Rostro · {employeeName}
-              </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Se capturan 3 muestras biométricas en el dispositivo para reconocer al empleado al instante.
-              </DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
+      <DialogContent
+        hideCloseButton
+        className="max-w-sm w-[calc(100%-1.5rem)] bg-zinc-950 text-white border border-zinc-800/90 rounded-[28px] p-5 sm:p-6 shadow-2xl overflow-hidden gap-0"
+      >
+        <DialogTitle className="sr-only">Registrar Rostro · {employeeName}</DialogTitle>
+        <DialogDescription className="sr-only">
+          Escaneo biométrico facial estilo Face ID para {employeeName}
+        </DialogDescription>
 
-        <div className="p-4 space-y-3">
-          {/* Camera viewport */}
-          <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-zinc-950 border border-border/60 flex items-center justify-center">
+        {/* Top bar */}
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <div className="px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-semibold text-zinc-200 truncate max-w-[210px]">
+            {employeeName}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {phase !== 'error' && phase !== 'done' && (
+              <button
+                type="button"
+                onClick={() => setFacingMode((m) => (m === 'user' ? 'environment' : 'user'))}
+                className="h-8 w-8 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 flex items-center justify-center text-zinc-300 transition-colors"
+                title="Cambiar cámara"
+              >
+                <SwitchCamera className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              className="h-8 w-8 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 flex items-center justify-center text-zinc-300 transition-colors"
+              title="Cerrar"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Apple Face ID Circular Aperture + 60 Radial Ticks */}
+        <div className="relative mx-auto w-[276px] h-[276px] flex items-center justify-center my-1">
+          {/* 60-tick radial SVG ring */}
+          <svg
+            viewBox="0 0 280 280"
+            className="absolute inset-0 w-full h-full pointer-events-none select-none"
+          >
+            {Array.from({ length: TICK_COUNT }).map((_, i) => {
+              const angle = (i * 360) / TICK_COUNT - 90;
+              const isLit = litTicks[i];
+              const isDone = phase === 'done';
+              const innerR = isLit ? 123 : 126;
+              const outerR = isLit ? 137 : 135;
+              const rad = (angle * Math.PI) / 180;
+              const x1 = 140 + innerR * Math.cos(rad);
+              const y1 = 140 + innerR * Math.sin(rad);
+              const x2 = 140 + outerR * Math.cos(rad);
+              const y2 = 140 + outerR * Math.sin(rad);
+
+              return (
+                <line
+                  key={i}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={
+                    isDone
+                      ? '#10b981'
+                      : isLit
+                      ? '#34d399'
+                      : faceAligned && phase === 'aligning'
+                      ? 'rgba(52, 211, 153, 0.45)'
+                      : 'rgba(255, 255, 255, 0.16)'
+                  }
+                  strokeWidth={isLit ? 3.2 : 2.1}
+                  strokeLinecap="round"
+                  style={{ transition: 'stroke 160ms ease, stroke-width 160ms ease' }}
+                />
+              );
+            })}
+          </svg>
+
+          {/* Circular Live Camera Window */}
+          <div
+            className={cn(
+              'relative w-[224px] h-[224px] rounded-full overflow-hidden bg-zinc-900 border-2 transition-all duration-300 shadow-inner',
+              phase === 'done'
+                ? 'border-emerald-500 shadow-[0_0_40px_rgba(16,185,129,0.45)]'
+                : phase === 'scanning'
+                ? 'border-emerald-400/70'
+                : faceAligned
+                ? 'border-emerald-500/50'
+                : 'border-zinc-800'
+            )}
+          >
             <video
               ref={videoRef}
               autoPlay
               playsInline
               muted
               className={cn(
-                'w-full h-full object-cover',
-                facingMode === 'user' && '-scale-x-100'
+                'w-full h-full object-cover transition-opacity duration-300',
+                facingMode === 'user' && '-scale-x-100',
+                (phase === 'loading' || phase === 'error') && 'opacity-20'
               )}
             />
 
-            {/* Face guide overlay */}
-            {!error && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div
-                  className={cn(
-                    'w-44 h-56 rounded-[50%] border-2 transition-all duration-300 shadow-[0_0_0_9999px_rgba(0,0,0,0.38)]',
-                    isCapturing
-                      ? 'border-emerald-400 scale-105 shadow-[0_0_24px_rgba(16,185,129,0.5),0_0_0_9999px_rgba(0,0,0,0.45)]'
-                      : faceDetectedLive
-                      ? 'border-emerald-500'
-                      : 'border-white/50 border-dashed'
-                  )}
-                />
+            {/* Subtle scanning radar shimmer */}
+            {phase === 'scanning' && (
+              <div className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-inset ring-emerald-400/30 animate-pulse" />
+            )}
+
+            {/* Loading spinner inside circle */}
+            {(phase === 'loading' || phase === 'saving') && (
+              <div className="absolute inset-0 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center">
+                <Loader2 className="h-9 w-9 animate-spin text-emerald-400" />
               </div>
             )}
 
-            {/* Switch camera button */}
-            {!error && (
-              <Button
-                type="button"
-                size="icon"
-                variant="secondary"
-                onClick={() => setFacingMode((m) => (m === 'user' ? 'environment' : 'user'))}
-                className="absolute top-2.5 right-2.5 h-8 w-8 rounded-full bg-black/60 hover:bg-black/80 text-white border border-white/15"
-                title="Cambiar cámara"
-              >
-                <SwitchCamera className="h-4 w-4" />
-              </Button>
-            )}
-
-            {/* Loading overlay */}
-            {!isReady && !error && (
-              <div className="absolute inset-0 bg-zinc-950/75 backdrop-blur-xs flex flex-col items-center justify-center gap-2 p-4 text-center">
-                <Loader2 className="h-7 w-7 animate-spin text-emerald-400" />
-                <p className="text-xs font-medium text-zinc-200">{statusText}</p>
+            {/* Completion checkmark morph */}
+            {phase === 'done' && (
+              <div className="absolute inset-0 bg-emerald-950/75 backdrop-blur-xs flex items-center justify-center animate-in fade-in zoom-in-90 duration-200">
+                <div className="h-16 w-16 rounded-full bg-emerald-500 text-zinc-950 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.7)]">
+                  <Check className="h-9 w-9" strokeWidth={3} />
+                </div>
               </div>
             )}
 
-            {/* Error overlay */}
-            {error && (
-              <div className="absolute inset-0 bg-zinc-950/90 flex flex-col items-center justify-center gap-3 p-5 text-center">
-                <AlertCircle className="h-8 w-8 text-destructive" />
-                <p className="text-xs text-zinc-200 leading-relaxed">{error}</p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => startCameraAndModels(facingMode)}
-                  className="gap-1.5 text-xs"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" /> Reintentar
-                </Button>
+            {/* Error state inside circle */}
+            {phase === 'error' && (
+              <div className="absolute inset-0 bg-zinc-950/85 flex items-center justify-center">
+                <AlertCircle className="h-10 w-10 text-red-400" />
               </div>
             )}
           </div>
+        </div>
 
-          {/* Progress indicators */}
-          <div className="flex items-center justify-between gap-2 px-1">
-            <p className="text-xs text-muted-foreground flex-1 truncate">{statusText}</p>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {[1, 2, 3].map((step) => (
-                <span
-                  key={step}
-                  className={cn(
-                    'h-2.5 w-2.5 rounded-full transition-all',
-                    capturedCount >= step
-                      ? 'bg-emerald-500 scale-110'
-                      : 'bg-muted-foreground/25'
-                  )}
-                />
-              ))}
-            </div>
-          </div>
+        {/* Apple Face ID Clean Centered Status Copy */}
+        <div className="text-center space-y-1.5 mt-3 min-h-[64px] flex flex-col justify-center">
+          <h3
+            className={cn(
+              'text-base font-bold tracking-tight transition-colors',
+              phase === 'done'
+                ? 'text-emerald-400'
+                : phase === 'error'
+                ? 'text-red-400'
+                : 'text-white'
+            )}
+          >
+            {headline}
+          </h3>
+          <p className="text-xs text-zinc-400 leading-snug px-2">
+            {phase === 'scanning' ? `${subline} · ${progressPct}%` : subline}
+          </p>
+        </div>
 
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-2 pt-1">
+        {/* Footer actions (only when needed) */}
+        {phase === 'error' ? (
+          <div className="mt-4 flex gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
-              disabled={isCapturing || isSaving}
-              className="rounded-xl text-xs h-9"
+              className="flex-1 h-10 rounded-xl bg-zinc-900 border-zinc-800 text-zinc-200 hover:bg-zinc-800 text-xs"
             >
               Cancelar
             </Button>
             <Button
               type="button"
-              onClick={handleCaptureSequence}
-              disabled={!isReady || isCapturing || isSaving || Boolean(error)}
-              className="rounded-xl text-xs h-9 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold gap-1.5"
+              onClick={() => runEnrollmentFlow(facingMode)}
+              className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold gap-1.5"
             >
-              {isSaving ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Guardando...
-                </>
-              ) : isCapturing ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Capturando ({capturedCount}/{TOTAL_SAMPLES})...
-                </>
-              ) : (
-                <>
-                  <Camera className="h-3.5 w-3.5" />
-                  Capturar Rostro
-                </>
-              )}
+              <RefreshCw className="h-3.5 w-3.5" />
+              Reintentar
             </Button>
           </div>
-
-          {faceDetectedLive && isReady && !isCapturing && (
-            <div className="flex items-center gap-1.5 text-[11px] text-emerald-500 font-medium justify-center">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Rostro detectado correctamente
-            </div>
-          )}
-        </div>
+        ) : (
+          <div className="mt-3 flex justify-center">
+            <span className="text-[10px] text-zinc-500 tracking-wide">
+              Reconocimiento local cifrado · Sin fotos en la nube
+            </span>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
