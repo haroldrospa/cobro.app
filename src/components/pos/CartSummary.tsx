@@ -77,8 +77,8 @@ const CartSummary: React.FC<CartSummaryProps> = ({
   return (
     <Card className="h-full flex flex-col overflow-hidden">
       {/* ── Header ── */}
-      <CardHeader className="p-2 sm:px-3 sm:py-2 flex-shrink-0 space-y-1">
-        <div className="flex items-center justify-between gap-1.5">
+      <CardHeader className="p-2 sm:px-2.5 sm:py-2 flex-shrink-0 space-y-1">
+        <div className="flex items-center justify-between gap-1.5 flex-wrap">
           <CardTitle className="flex items-center gap-1.5 text-xs sm:text-sm font-bold shrink-0">
             <ShoppingCart className="h-3.5 w-3.5 shrink-0" />
             <span>Carrito ({cart.length})</span>
@@ -86,31 +86,31 @@ const CartSummary: React.FC<CartSummaryProps> = ({
 
           {/* Order type toggle for restaurants, stores, or supermarkets */}
           {onOrderTypeChange && (isRestaurant || isStore || isSupermarket) && (
-            <div className="flex bg-muted/60 p-0.5 rounded-md shrink-0 gap-0.5 border border-border/40">
+            <div className="flex bg-muted/60 p-0.5 rounded-md shrink-0 gap-0.5 border border-border/40 max-w-full">
               <button
                 type="button"
                 onClick={() => onOrderTypeChange('dine-in')}
                 className={cn(
-                  "flex items-center justify-center gap-1 py-1 px-2 rounded text-[11px] font-bold transition-all",
+                  "flex items-center justify-center gap-1 py-1 px-1.5 rounded text-[11px] font-bold transition-all whitespace-nowrap",
                   orderType === 'dine-in'
                     ? "bg-background shadow-xs text-primary font-bold"
                     : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                {(isStore || isSupermarket) ? <Tag className="h-3 w-3" /> : <Utensils className="h-3 w-3" />}
+                {(isStore || isSupermarket) ? <Tag className="h-3 w-3 shrink-0" /> : <Utensils className="h-3 w-3 shrink-0" />}
                 <span>{orderTypeLabels['dine-in']}</span>
               </button>
               <button
                 type="button"
                 onClick={() => onOrderTypeChange('takeout')}
                 className={cn(
-                  "flex items-center justify-center gap-1 py-1 px-2 rounded text-[11px] font-bold transition-all",
+                  "flex items-center justify-center gap-1 py-1 px-1.5 rounded text-[11px] font-bold transition-all whitespace-nowrap",
                   orderType === 'takeout'
                     ? "bg-background shadow-xs text-primary font-bold"
                     : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                <ShoppingBag className="h-3 w-3" />
+                <ShoppingBag className="h-3 w-3 shrink-0" />
                 <span>{orderTypeLabels['takeout']}</span>
               </button>
             </div>

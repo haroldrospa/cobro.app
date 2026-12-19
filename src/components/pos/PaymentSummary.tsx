@@ -122,12 +122,41 @@ const PaymentSummary: React.FC<PaymentSummaryProps> = ({
   const [customerSearch, setCustomerSearch] = useState('');
   const [isInvoiceTypeOpen, setIsInvoiceTypeOpen] = useState(false);
   const isMobile = useIsMobile();
-  // En tablets y pantallas landscape/desktop, el resumen debe mostrarse SIEMPRE completo por defecto
-  // Solo se colapsa si es móvil vertical estricto (< 640px ancho y < 500px alto)
-  const isShortHeight = typeof window !== 'undefined' && window.innerHeight < 600;
-  const isLandscapeOrTablet = typeof window !== 'undefined' && (window.innerWidth >= 640 && window.innerHeight >= 600);
+  const [viewport, setViewport] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    height: typeof window !== 'undefined' ? window.innerHeight : 900,
+  }));
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+    };
+  }, []);
+
+  // En modo Catálogo, Carrito y Resumen comparten la misma columna vertical.
+  // En iPads y pantallas con altura < 920px, colapsamos las opciones secundarias por defecto
+  // para que el Carrito siempre tenga espacio amplio y visible.
+  const isShortHeight = viewport.height < 600;
+  const isLandscapeOrTablet = viewport.width >= 640 && viewport.height >= 600;
   const shouldCollapseMobile = (isMobile && !isLandscapeOrTablet) || isShortHeight;
-  const [isExpanded, setIsExpanded] = useState(!shouldCollapseMobile);
+  const isCompactCatalog = !isClassicMode && viewport.height < 920;
+  const canCollapse = shouldCollapseMobile || !isClassicMode;
+  const [isExpanded, setIsExpanded] = useState(() => !(shouldCollapseMobile || isCompactCatalog));
+
+  useEffect(() => {
+    if (shouldCollapseMobile || isCompactCatalog) {
+      setIsExpanded(false);
+    } else {
+      setIsExpanded(true);
+    }
+  }, [shouldCollapseMobile, isCompactCatalog, isClassicMode]);
   const [showNotesDialog, setShowNotesDialog] = useState(false);
   const [showReorderDialog, setShowReorderDialog] = useState(false);
   const [blockOrder, setBlockOrder] = useState<string[]>(DEFAULT_BLOCK_ORDER);
@@ -363,7 +392,7 @@ const PaymentSummary: React.FC<PaymentSummaryProps> = ({
     switch (blockId) {
       case 'invoice':
         return (
-          <Collapsible open={!shouldCollapseMobile || isInvoiceTypeOpen} onOpenChange={setIsInvoiceTypeOpen} className="w-full">
+          <Collapsible open={isExpanded || !shouldCollapseMobile || isInvoiceTypeOpen} onOpenChange={setIsInvoiceTypeOpen} className="w-full">
             <CollapsibleTrigger asChild>
               <Button
                 variant="ghost"
@@ -372,7 +401,7 @@ const PaymentSummary: React.FC<PaymentSummaryProps> = ({
                 <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                   <CreditCard className="h-3 w-3" /> Factura {selectedType?.code && <span className="text-[10px] font-bold text-foreground opacity-80">({selectedType.code})</span>}
                 </label>
-                {shouldCollapseMobile && <ChevronDown className={`h-3 w-3 transition-transform ${isInvoiceTypeOpen ? 'rotate-180' : ''}`} />}
+                {shouldCollapseMobile && !isExpanded && <ChevronDown className={`h-3 w-3 transition-transform ${isInvoiceTypeOpen ? 'rotate-180' : ''}`} />}
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-1 px-1">
@@ -749,54 +778,179 @@ const PaymentSummary: React.FC<PaymentSummaryProps> = ({
     }
   };
 
+  const showFullBlocks = !canCollapse || isExpanded;
+  const showCompactCatalogFooter = !isClassicMode && !showFullBlocks;
+  const showCompactMobileBar = isClassicMode && shouldCollapseMobile && !isExpanded;
+
   return (
-    <div className="bg-card border border-border rounded-lg p-2 sm:p-2.5 md:p-4 h-fit md:h-full flex flex-col transition-all">
+    <div
+      className={cn(
+        "bg-card border border-border rounded-xl flex flex-col transition-all",
+        isClassicMode
+          ? "p-2 sm:p-2.5 md:p-4 h-fit md:h-full"
+          : showFullBlocks
+            ? "p-2.5 sm:p-3 flex-1 min-h-0 max-h-full overflow-hidden"
+            : "p-2 sm:p-2.5 h-fit"
+      )}
+    >
       {/* Header con herramientas */}
-      <div className="flex flex-col items-center gap-1 mb-2 flex-shrink-0">
-        <div className="flex items-center gap-1 w-full justify-between">
-          <div className="flex items-center gap-1">
-            <Calculator className="h-3 w-3 md:h-3.5 md:w-3.5" />
-            <h2 className="text-[10px] md:text-xs font-bold">Resumen</h2>
+      <div className={cn("flex flex-col items-center gap-1 flex-shrink-0", showFullBlocks ? "mb-2" : "mb-1.5")}>
+        <div className="flex items-center gap-1 w-full justify-between min-w-0">
+          <div className="flex items-center gap-1 min-w-0">
+            <Calculator className="h-3 w-3 md:h-3.5 md:w-3.5 shrink-0" />
+            <h2 className="text-[11px] md:text-xs font-bold shrink-0">Resumen</h2>
+
+            {showCompactCatalogFooter && selectedType?.code && (
+              <button
+                type="button"
+                onClick={() => setIsExpanded(true)}
+                className={cn(
+                  "px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors shrink-0",
+                  requiresCustomer && !selectedCustomer
+                    ? "bg-amber-500/15 text-amber-500 border-amber-500/40"
+                    : "bg-muted/70 text-muted-foreground border-border/60 hover:text-foreground"
+                )}
+                title="Cambiar comprobante, cliente, lealtad o notas"
+              >
+                {selectedType.code}
+              </button>
+            )}
+
+            {showCompactCatalogFooter && selectedCustomerData && (
+              <button
+                type="button"
+                onClick={() => setIsExpanded(true)}
+                className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary/10 text-primary border border-primary/25 truncate max-w-[95px]"
+                title={`Cliente: ${selectedCustomerData.name}`}
+              >
+                {selectedCustomerData.name}
+              </button>
+            )}
 
             <Button
               variant="ghost"
               size="icon"
-              className="h-6 w-6 ml-1 text-muted-foreground hover:text-foreground"
+              className="h-6 w-6 text-muted-foreground hover:text-foreground shrink-0"
               onClick={handleOpenDrawer}
               title="Abrir Caja (F9)"
             >
               <Archive className="h-3.5 w-3.5" />
             </Button>
 
-            {/* Reorganizar bloques button */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 text-muted-foreground hover:text-foreground"
-              onClick={() => setShowReorderDialog(true)}
-              title="Reorganizar bloques del resumen"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-          <div className="flex items-center gap-1">
-            {shouldCollapseMobile && (
+            {/* Reorganizar bloques button (visible cuando está expandido) */}
+            {showFullBlocks && (
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="h-6 w-6"
+                className="h-6 w-6 text-muted-foreground hover:text-foreground shrink-0"
+                onClick={() => setShowReorderDialog(true)}
+                title="Reorganizar bloques del resumen"
               >
-                {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                <SlidersHorizontal className="h-3.5 w-3.5" />
               </Button>
+            )}
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {canCollapse && (
+              !isClassicMode ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsExpanded(!isExpanded)}
+                  className={cn(
+                    "h-6 px-2 text-[10px] font-bold rounded-md gap-1 border transition-colors",
+                    isExpanded
+                      ? "bg-muted/70 text-foreground border-border/60 hover:bg-muted"
+                      : "bg-primary/10 text-primary border-primary/25 hover:bg-primary/20"
+                  )}
+                  title={isExpanded ? "Ocultar opciones para ver más carrito" : "Ver factura, cliente, lealtad y notas"}
+                >
+                  <span>{isExpanded ? 'Ocultar' : 'Opciones'}</span>
+                  {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setIsExpanded(!isExpanded)}
+                  className="h-6 w-6"
+                >
+                  {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                </Button>
+              )
             )}
             {fullscreenButton && <div className="shrink-0">{fullscreenButton}</div>}
           </div>
         </div>
       </div>
 
+      {/* Resumen compacto en modo Catálogo (iPad / tablets / pantallas compactas) */}
+      {showCompactCatalogFooter && (
+        <div className="space-y-1.5 mb-1.5 flex-shrink-0">
+          {requiresCustomer && !selectedCustomer && (
+            <button
+              type="button"
+              onClick={() => setIsExpanded(true)}
+              className="w-full px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-500 text-[10px] font-bold flex items-center justify-between gap-1.5 hover:bg-amber-500/20 transition-colors"
+            >
+              <span className="flex items-center gap-1 truncate">
+                <AlertCircle className="h-3 w-3 shrink-0" />
+                Cliente requerido ({selectedType?.code})
+              </span>
+              <span className="underline shrink-0">Elegir</span>
+            </button>
+          )}
+
+          {activeRemaining !== null && activeRemaining <= 0 && (
+            <button
+              type="button"
+              onClick={() => setIsExpanded(true)}
+              className="w-full px-2 py-1 rounded-lg bg-destructive/15 border border-destructive/40 text-destructive text-[10px] font-bold flex items-center gap-1.5 text-left"
+            >
+              <AlertTriangle className="h-3 w-3 shrink-0" />
+              <span className="truncate">Secuencia {activeTypeCode} agotada</span>
+            </button>
+          )}
+
+          <div className="border border-border/75 rounded-lg px-2.5 py-1.5 bg-muted/20 space-y-1">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span>Sub: <strong className="text-foreground tabular-nums">${totals.subtotal}</strong></span>
+                <span>ITBIS: <strong className="text-foreground tabular-nums">${totals.tax}</strong></span>
+                {parseFloat(totals.discount) > 0 && (
+                  <span className="text-destructive">Desc: <strong className="tabular-nums">-${totals.discount}</strong></span>
+                )}
+              </div>
+              {!isServices && (
+                <button
+                  type="button"
+                  onClick={() => onToggleLegalTip?.(!applyLegalTip)}
+                  className={cn(
+                    "px-1.5 py-0.5 rounded-full text-[10px] font-black transition-all border cursor-pointer shrink-0",
+                    applyLegalTip
+                      ? "bg-emerald-600 text-white border-emerald-500 shadow-xs hover:bg-emerald-700"
+                      : "bg-muted/80 text-muted-foreground border-border/70 hover:text-foreground hover:bg-muted"
+                  )}
+                  title={applyLegalTip ? "Quitar 10% de Ley de esta venta" : "Aplicar 10% de Ley por servicio"}
+                >
+                  {applyLegalTip ? "10% Activo" : "+10% Ley"}
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-border/50 pt-1">
+              <span className="text-xs sm:text-sm font-black text-foreground">Total:</span>
+              <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">
+                ${totals.total}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Contenido expandido con bloques reorganizables */}
-      {(!shouldCollapseMobile || isExpanded) && (
+      {showFullBlocks && (
         <div className="flex-1 overflow-y-auto min-h-0 pr-1 pb-1.5 space-y-1.5 sm:space-y-2 md:space-y-2.5 scrollbar-thin">
           {blockOrder.map((blockId, index) => (
             <div
@@ -925,7 +1079,7 @@ const PaymentSummary: React.FC<PaymentSummaryProps> = ({
       </Dialog>
 
       {/* Botón de procesar venta - FUERA del scroll para que siempre sea visible */}
-      {(!shouldCollapseMobile || isExpanded) && (
+      {(showFullBlocks || showCompactCatalogFooter) && (
         <div className="mt-auto flex-shrink-0 pt-1 border-t border-transparent space-y-1.5 sm:space-y-2">
           {isInvoiceLimitReached && (
             <div className="text-xs text-destructive font-medium text-center bg-destructive/10 p-1.5 rounded border border-destructive/20">
@@ -952,22 +1106,26 @@ const PaymentSummary: React.FC<PaymentSummaryProps> = ({
               {!isMobile && <span className="ml-2 text-[10px] opacity-80 font-normal border border-current rounded px-1">F9</span>}
             </Button>
           ) : selectedTable ? (
-            <div className="flex flex-col gap-2 w-full">
+            <div className={cn("w-full", showCompactCatalogFooter ? "flex flex-row gap-1.5" : "flex flex-col gap-2")}>
               <Button
                 type="button"
                 onClick={onSaveOrder || onCheckout}
-                className="w-full h-9 md:h-10 text-sm font-semibold bg-amber-600 hover:bg-amber-500 text-white shadow-sm transition-all"
+                className={cn(
+                  "h-9 md:h-10 text-sm font-semibold bg-amber-600 hover:bg-amber-500 text-white shadow-sm transition-all",
+                  showCompactCatalogFooter ? "flex-1 px-2 text-xs truncate" : "w-full"
+                )}
                 disabled={isCheckoutDisabled}
               >
-                <Utensils className="mr-1.5 h-4 w-4" />
-                Guardar en {selectedTable}
-                {!isMobile && <span className="ml-2 text-[10px] opacity-80 font-normal border border-current rounded px-1">F9</span>}
+                <Utensils className="mr-1.5 h-4 w-4 shrink-0" />
+                <span className="truncate">{showCompactCatalogFooter ? 'Guardar' : `Guardar en ${selectedTable}`}</span>
+                {!isMobile && !showCompactCatalogFooter && <span className="ml-2 text-[10px] opacity-80 font-normal border border-current rounded px-1">F9</span>}
               </Button>
               <Button
                 type="button"
                 onClick={onCheckout}
                 className={cn(
-                  "w-full h-9 md:h-10 text-sm font-semibold",
+                  "h-9 md:h-10 text-sm font-semibold",
+                  showCompactCatalogFooter ? "flex-1 px-2 text-xs truncate" : "w-full",
                   isInvoiceLimitReached && "opacity-80"
                 )}
                 variant={isInvoiceLimitReached ? "destructive" : "outline"}
@@ -975,14 +1133,14 @@ const PaymentSummary: React.FC<PaymentSummaryProps> = ({
               >
                 {isInvoiceLimitReached ? (
                   <>
-                    <AlertCircle className="mr-1.5 h-3.5 w-3.5" />
-                    Límite Alcanzado
+                    <AlertCircle className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">Límite</span>
                   </>
                 ) : (
                   <>
-                    <CreditCard className="mr-1.5 h-3.5 w-3.5" />
-                    Cobrar Mesa
-                    {!isMobile && <span className="ml-2 text-[10px] opacity-70 font-normal border border-current rounded px-1">F10</span>}
+                    <CreditCard className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{showCompactCatalogFooter ? 'Cobrar' : 'Cobrar Mesa'}</span>
+                    {!isMobile && !showCompactCatalogFooter && <span className="ml-2 text-[10px] opacity-70 font-normal border border-current rounded px-1">F10</span>}
                   </>
                 )}
               </Button>
@@ -1027,8 +1185,8 @@ const PaymentSummary: React.FC<PaymentSummaryProps> = ({
         </div>
       )}
 
-      {/* Versión compacta cuando está colapsado en móvil */}
-      {shouldCollapseMobile && !isExpanded && (
+      {/* Versión compacta cuando está colapsado en móvil (modo clásico) */}
+      {showCompactMobileBar && (
         <div className="flex items-center justify-between py-2 border-t border-border mt-1 gap-2">
           <div className="flex flex-col">
             <div className="text-[10px] text-muted-foreground">Total a Pagar</div>

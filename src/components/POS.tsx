@@ -180,7 +180,7 @@ const POSContent: React.FC = () => {
           return parsed;
         }
       }
-      return window.innerWidth < 900 ? Math.max(280, Math.min(320, Math.round(window.innerWidth * 0.35))) : (window.innerWidth < 1100 ? 330 : 410);
+      return window.innerWidth < 900 ? Math.max(280, Math.min(320, Math.round(window.innerWidth * 0.35))) : (window.innerWidth < 1100 ? 350 : 410);
     }
     return 410;
   });
@@ -197,7 +197,7 @@ const POSContent: React.FC = () => {
   }, []);
 
   const handleSplitterReset = useCallback(() => {
-    const defaultWidth = window.innerWidth < 900 ? Math.max(280, Math.min(320, Math.round(window.innerWidth * 0.35))) : (window.innerWidth < 1100 ? 330 : 410);
+    const defaultWidth = window.innerWidth < 900 ? Math.max(280, Math.min(320, Math.round(window.innerWidth * 0.35))) : (window.innerWidth < 1100 ? 350 : 410);
     setRightPanelWidth(defaultWidth);
     try {
       localStorage.setItem('pos_right_panel_width', defaultWidth.toString());
@@ -3870,7 +3870,7 @@ const POSContent: React.FC = () => {
                 className="flex flex-col gap-1.5 flex-shrink-0 min-w-[240px] max-w-[85vw] min-h-0 overflow-hidden pl-1"
               >
                 {/* Carrito */}
-                <div id="pos-cart-area" className="flex-1 min-h-[60px] overflow-hidden rounded-xl shadow-sm border bg-card flex flex-col">
+                <div id="pos-cart-area" className="flex-1 min-h-[160px] overflow-hidden rounded-xl shadow-sm border bg-card flex flex-col">
                   <CartSummary
                     cart={cartWithOffers}
                     onUpdateQuantity={updateQuantity}
@@ -3893,7 +3893,7 @@ const POSContent: React.FC = () => {
                 </div>
 
                 {/* Resumen de Pago */}
-                <div id="pos-payment-area" className="flex-shrink-0">
+                <div id="pos-payment-area" className="flex-shrink-0 max-h-[58%] flex flex-col min-h-0 overflow-hidden">
                   <PaymentSummary
                     totals={totals}
                     selectedCustomer={selectedCustomer}
