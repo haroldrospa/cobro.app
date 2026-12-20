@@ -7,6 +7,7 @@ import {
   detectFacePoseFast,
   detectSingleFaceDescriptor,
   captureFaceThumbnail,
+  buildEnrolledDescriptors,
 } from '@/services/faceRecognitionService';
 import { cn } from '@/lib/utils';
 
@@ -168,12 +169,13 @@ export const FaceEnrollmentDialog: React.FC<FaceEnrollmentDialogProps> = ({
         let thumbnail: string | null = null;
         const lit = Array(TICK_COUNT).fill(false);
 
-        // Track head angle spread + steady clockwise sweep so it ALWAYS completes in ~2.2s
+        // Track head angle spread + steady clockwise sweep so it ALWAYS completes in ~2.6s
         let sweepIndex = 0;
         let lastDescriptorAt = 0;
-        const milestones = [12, 34, 52]; // Light ticks where we grab the 3 crisp 128-D descriptors
+        const milestones = [8, 20, 32, 44, 54]; // 5 crisp multi-angle 128-D descriptors
+        const totalSamples = milestones.length;
 
-        while (!isCancelled() && (sweepIndex < TICK_COUNT || descriptors.length < 3)) {
+        while (!isCancelled() && (sweepIndex < TICK_COUNT || descriptors.length < totalSamples)) {
           const video = videoRef.current;
           if (!video || video.readyState < 2) {
             await new Promise((r) => setTimeout(r, 40));
@@ -213,33 +215,39 @@ export const FaceEnrollmentDialog: React.FC<FaceEnrollmentDialogProps> = ({
 
           setLitTicks([...lit]);
 
-          // Capture 128-D descriptor at the 3 clean milestones (only 3 ResNet calls total!)
+          // Capture 128-D descriptor at the 5 clean milestones (filter out low-quality blurred frames)
           const nextMilestone = milestones[descriptors.length];
           const now = Date.now();
           if (
-            descriptors.length < 3 &&
-            (sweepIndex >= nextMilestone || (sweepIndex >= TICK_COUNT && now - lastDescriptorAt > 180))
+            descriptors.length < totalSamples &&
+            (sweepIndex >= nextMilestone || (sweepIndex >= TICK_COUNT && now - lastDescriptorAt > 160))
           ) {
             const extracted = await detectSingleFaceDescriptor(video);
             if (isCancelled()) return;
-            if (extracted) {
+            if (extracted && extracted.score >= 0.55) {
               descriptors.push(extracted.descriptor);
               lastDescriptorAt = Date.now();
               if (!thumbnail) {
                 thumbnail = captureFaceThumbnail(video, extracted.box);
               }
-              navigator.vibrate?.(15);
+              navigator.vibrate?.(12);
               if (descriptors.length === 1) {
-                setHeadline('¡Excelente! Gira ligeramente');
-                setSubline('Capturando ángulo 2 de 3...');
+                setHeadline('Gira ligeramente a un lado');
+                setSubline('Capturando ángulo 2 de 5...');
               } else if (descriptors.length === 2) {
+                setHeadline('Ahora gira al otro lado');
+                setSubline('Capturando ángulo 3 de 5...');
+              } else if (descriptors.length === 3) {
+                setHeadline('Mira de frente nuevamente');
+                setSubline('Capturando ángulo 4 de 5...');
+              } else if (descriptors.length === 4) {
                 setHeadline('Casi listo...');
-                setSubline('Completando registro biométrico...');
+                setSubline('Finalizando perfil biométrico...');
               }
             }
           }
 
-          await new Promise((r) => setTimeout(r, 38));
+          await new Promise((r) => setTimeout(r, 36));
         }
 
         if (isCancelled()) return;
@@ -248,9 +256,11 @@ export const FaceEnrollmentDialog: React.FC<FaceEnrollmentDialogProps> = ({
         setLitTicks(Array(TICK_COUNT).fill(true));
         setPhase('saving');
         setHeadline('Guardando perfil facial...');
-        setSubline('Sincronizando con tu comercio');
+        setSubline('Optimizando precisión biométrica');
 
-        await onSaveFace(descriptors, thumbnail);
+        // Prepend L2 centroid + filter outliers for dramatically higher punch recognition accuracy
+        const optimizedDescriptors = buildEnrolledDescriptors(descriptors);
+        await onSaveFace(optimizedDescriptors, thumbnail);
         if (isCancelled()) return;
 
         // ── PHASE 3: Apple Face ID Completion Checkmark ──────────────────

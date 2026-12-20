@@ -44,6 +44,7 @@ import {
 } from '@/hooks/useAttendance';
 import { FaceEnrollmentDialog } from '@/components/attendance/FaceEnrollmentDialog';
 import { AttendanceKioskDialog } from '@/components/attendance/AttendanceKioskDialog';
+import { FacePunchScannerDialog } from '@/components/attendance/FacePunchScannerDialog';
 import { preloadFaceModels } from '@/services/faceRecognitionService';
 import { cn } from '@/lib/utils';
 
@@ -86,6 +87,7 @@ const Attendance: React.FC = () => {
 
   // Dialog states
   const [kioskDialogOpen, setKioskDialogOpen] = useState(false);
+  const [facePunchOpen, setFacePunchOpen] = useState(false);
   const [enrollingEmployee, setEnrollingEmployee] = useState<Employee | null>(null);
   const [manualDialogOpen, setManualDialogOpen] = useState(false);
   const [manualEmployeeId, setManualEmployeeId] = useState<string>('');
@@ -303,8 +305,17 @@ const Attendance: React.FC = () => {
         <div className="flex items-center flex-wrap gap-2">
           <Button
             type="button"
-            onClick={() => setKioskDialogOpen(true)}
+            onClick={() => setFacePunchOpen(true)}
             className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold gap-1.5 shadow-sm"
+          >
+            <ScanFace className="h-4 w-4" />
+            Ponchar con Rostro
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setKioskDialogOpen(true)}
+            className="h-9 px-3.5 rounded-xl text-xs font-semibold gap-1.5 border-emerald-500/35 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
           >
             <Smartphone className="h-4 w-4" />
             Conectar Cámara Móvil
@@ -982,6 +993,26 @@ const Attendance: React.FC = () => {
         onOpenChange={setKioskDialogOpen}
         enrolledCount={kpis.enrolledCount}
         totalEmployees={employees.length}
+      />
+
+      {/* Dialog: Ponchar con Rostro directo desde este dispositivo */}
+      <FacePunchScannerDialog
+        open={facePunchOpen}
+        onOpenChange={setFacePunchOpen}
+        summaries={summaries}
+        onPunch={async ({ action, profileId, recordId, confidence }) => {
+          await manualPunch.mutateAsync({
+            action,
+            profileId,
+            recordId,
+            source: 'face_kiosk',
+            confidence,
+            notes:
+              action === 'clock_in'
+                ? 'Entrada marcada con reconocimiento facial'
+                : 'Salida marcada con reconocimiento facial',
+          });
+        }}
       />
 
       {/* Dialog: Registro Facial desde cámara local */}

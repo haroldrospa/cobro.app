@@ -1,12 +1,14 @@
 // On-device AI Facial Recognition Service using @vladmandic/face-api
-// Optimized for Apple Face ID-like speed:
-// - Background model preloading + WebGL shader warmup
-// - Ultra-fast Stage 1 (~15ms): TinyFaceDetector (224px) + Tiny Landmarks for 30+ FPS ring & head pose
-// - Stage 2 (~160ms): 128-D FaceRecognitionNet descriptor extraction ONLY on crisp keyframes
+// High-accuracy production pipeline for real-world POS/restaurant attendance:
+// - Local-first model loading (/models/face-api) with CDN fallback + WebGL shader warmup
+// - Full 68-point facial landmarks (faceLandmark68Net) for precise alignment & tighter 128-D embeddings
+// - Automatic low-light brightness/contrast enhancement for dim lounges/restaurants
+// - Multi-sample + L2 centroid matching with margin guard and 2-frame temporal confirmation
 
 type FaceApiModule = typeof import('@vladmandic/face-api');
 
-const MODEL_CDNS = [
+const MODEL_SOURCES = [
+  '/models/face-api',
   'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model',
   'https://unpkg.com/@vladmandic/face-api/model',
 ];
@@ -15,6 +17,10 @@ let faceApiPromise: Promise<FaceApiModule> | null = null;
 let modelsLoaded = false;
 let modelsWarmedUp = false;
 let modelsLoadingPromise: Promise<void> | null = null;
+
+// Reusable offscreen canvas for low-light normalization (zero GC churn per frame)
+let prepCanvas: HTMLCanvasElement | null = null;
+let lumaCanvas: HTMLCanvasElement | null = null;
 
 async function getFaceApi(): Promise<FaceApiModule> {
   if (!faceApiPromise) {
@@ -28,8 +34,8 @@ export function areFaceModelsReady(): boolean {
 }
 
 /**
- * Loads the 3 lightweight models and warms up WebGL shaders on a tiny canvas
- * so the first real camera frame detects instantaneously (<25ms).
+ * Loads TinyFaceDetector (189KB) + Full 68-point Landmarks (348KB) + FaceRecognitionNet (6.3MB)
+ * from local /models/face-api first, then warms up WebGL shaders so real frames run instantaneously.
  */
 export async function ensureFaceModelsLoaded(
   onProgress?: (status: string) => void
@@ -43,12 +49,12 @@ export async function ensureFaceModelsLoaded(
 
     if (!modelsLoaded) {
       let lastError: unknown = null;
-      for (const baseUrl of MODEL_CDNS) {
+      for (const baseUrl of MODEL_SOURCES) {
         try {
-          onProgress?.('Preparando modelos de IA facial...');
+          onProgress?.('Cargando modelos de precisión facial...');
           await Promise.all([
             faceapi.nets.tinyFaceDetector.loadFromUri(baseUrl),
-            faceapi.nets.faceLandmark68TinyNet.loadFromUri(baseUrl),
+            faceapi.nets.faceLandmark68Net.loadFromUri(baseUrl),
             faceapi.nets.faceRecognitionNet.loadFromUri(baseUrl),
           ]);
           modelsLoaded = true;
@@ -62,12 +68,11 @@ export async function ensureFaceModelsLoaded(
       if (!modelsLoaded) {
         modelsLoadingPromise = null;
         throw new Error(
-          `No se pudieron cargar los modelos de reconocimiento facial. Verifica tu conexión a internet. (${String(lastError)})`
+          `No se pudieron cargar los modelos de reconocimiento facial. (${String(lastError)})`
         );
       }
     }
 
-    // One-time WebGL shader warmup on a tiny offscreen canvas so live scanning has ZERO freeze
     if (!modelsWarmedUp && typeof document !== 'undefined') {
       try {
         onProgress?.('Optimizando aceleración gráfica...');
@@ -81,7 +86,7 @@ export async function ensureFaceModelsLoaded(
         }
         await faceapi
           .detectSingleFace(dummy, new faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.9 }))
-          .withFaceLandmarks(true);
+          .withFaceLandmarks(false);
         modelsWarmedUp = true;
       } catch {
         modelsWarmedUp = true;
@@ -94,36 +99,96 @@ export async function ensureFaceModelsLoaded(
   return modelsLoadingPromise;
 }
 
-/**
- * Fire-and-forget silent preloader called when entering Attendance or Kiosk pages.
- */
 export function preloadFaceModels(): void {
   if (modelsLoaded && modelsWarmedUp) return;
   ensureFaceModelsLoaded().catch(() => {
-    // Silent failure on background preload; interactive UI will retry with feedback
+    // Silent background preload
   });
+}
+
+/**
+ * Estimates average brightness (0..255) of the center region of the video frame.
+ */
+function estimateCenterBrightness(video: HTMLVideoElement): number {
+  try {
+    if (!lumaCanvas) {
+      lumaCanvas = document.createElement('canvas');
+      lumaCanvas.width = 32;
+      lumaCanvas.height = 32;
+    }
+    const ctx = lumaCanvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return 128;
+
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    const sw = vw * 0.5;
+    const sh = vh * 0.5;
+    ctx.drawImage(video, vw * 0.25, vh * 0.25, sw, sh, 0, 0, 32, 32);
+    const data = ctx.getImageData(0, 0, 32, 32).data;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    }
+    return sum / (32 * 32);
+  } catch {
+    return 128;
+  }
+}
+
+/**
+ * Returns an enhanced canvas when lighting is dim (restaurants, lounges, evening shifts),
+ * otherwise returns the raw video element directly for maximum speed.
+ */
+function prepareFrameForRecognition(video: HTMLVideoElement): {
+  source: HTMLVideoElement | HTMLCanvasElement;
+  brightness: number;
+  isLowLight: boolean;
+} {
+  const brightness = estimateCenterBrightness(video);
+  const isLowLight = brightness < 65;
+
+  if (brightness >= 88) {
+    return { source: video, brightness, isLowLight: false };
+  }
+
+  try {
+    const w = Math.min(video.videoWidth, 480);
+    const h = Math.round((video.videoHeight / Math.max(1, video.videoWidth)) * w);
+    if (!prepCanvas) {
+      prepCanvas = document.createElement('canvas');
+    }
+    if (prepCanvas.width !== w || prepCanvas.height !== h) {
+      prepCanvas.width = w;
+      prepCanvas.height = h;
+    }
+    const ctx = prepCanvas.getContext('2d');
+    if (!ctx) return { source: video, brightness, isLowLight };
+
+    const boost = brightness < 45 ? 1.48 : 1.24;
+    ctx.filter = `brightness(${boost}) contrast(1.12)`;
+    ctx.drawImage(video, 0, 0, w, h);
+    ctx.filter = 'none';
+    return { source: prepCanvas, brightness, isLowLight };
+  } catch {
+    return { source: video, brightness, isLowLight };
+  }
 }
 
 export interface FastFacePoseResult {
   box: { x: number; y: number; width: number; height: number };
   score: number;
-  /** Approximate horizontal turn: -1 (left) .. 0 (center) .. +1 (right) */
   yaw: number;
-  /** Approximate vertical tilt: -1 (up) .. 0 (center) .. +1 (down) */
   pitch: number;
-  /** Relative face width vs video width (0..1) */
   sizeRatio: number;
-  /** Distance of face center from frame center (0 = dead center, 1 = edge) */
   centerOffset: number;
-  /** True when face is well-positioned inside the circular aperture */
+  brightness: number;
+  isLowLight: boolean;
   isAligned: boolean;
-  /** Human guidance hint if not yet aligned */
   guidance: string | null;
 }
 
 /**
- * ULTRA-FAST (~15-25ms) face & head-pose tracker for smooth Apple Face ID UI.
- * Does NOT run the heavy 128-D recognition network.
+ * Fast (~18-30ms) face, pose & lighting analyzer for live Apple Face ID UI.
  */
 export async function detectFacePoseFast(
   video: HTMLVideoElement
@@ -131,27 +196,27 @@ export async function detectFacePoseFast(
   if (!modelsLoaded || video.readyState < 2 || !video.videoWidth) return null;
   const faceapi = await getFaceApi();
 
+  const { source, brightness, isLowLight } = prepareFrameForRecognition(video);
+  const sw = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
+  const sh = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
+
   const options = new faceapi.TinyFaceDetectorOptions({
     inputSize: 224,
-    scoreThreshold: 0.48,
+    scoreThreshold: 0.45,
   });
 
   const result = await faceapi
-    .detectSingleFace(video, options)
-    .withFaceLandmarks(true);
+    .detectSingleFace(source, options)
+    .withFaceLandmarks(false);
 
   if (!result) return null;
 
   const { x, y, width, height } = result.detection.box;
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
+  const cx = (x + width / 2) / sw;
+  const cy = (y + height / 2) / sh;
+  const centerOffset = Math.hypot(cx - 0.5, cy - 0.5) * 2;
+  const sizeRatio = width / sw;
 
-  const cx = (x + width / 2) / vw;
-  const cy = (y + height / 2) / vh;
-  const centerOffset = Math.hypot(cx - 0.5, cy - 0.5) * 2; // 0..~1.4
-  const sizeRatio = width / vw;
-
-  // Estimate head yaw & pitch from 68 landmarks (eyes, nose tip, jaw)
   let yaw = 0;
   let pitch = 0;
   try {
@@ -166,22 +231,20 @@ export async function detectFacePoseFast(
       const eyeSpan = Math.max(1, Math.abs(rightEye.x - leftEye.x));
       const faceVert = Math.max(1, Math.abs(chin.y - eyeMidY));
 
-      // Normalized yaw (-1..+1) and pitch (-1..+1)
-      yaw = Math.max(-1, Math.min(1, ((nose.x - eyeMidX) / (eyeSpan * 0.45))));
-      const expectedNoseRatio = 0.42;
+      yaw = Math.max(-1, Math.min(1, (nose.x - eyeMidX) / (eyeSpan * 0.45)));
       const actualNoseRatio = (nose.y - eyeMidY) / faceVert;
-      pitch = Math.max(-1, Math.min(1, (actualNoseRatio - expectedNoseRatio) * 3.5));
+      pitch = Math.max(-1, Math.min(1, (actualNoseRatio - 0.42) * 3.5));
     }
   } catch {
-    // Fallback to neutral pose
+    // neutral pose fallback
   }
 
   let guidance: string | null = null;
-  if (sizeRatio < 0.19) {
+  if (sizeRatio < 0.17) {
     guidance = 'Acércate un poco a la cámara';
-  } else if (sizeRatio > 0.78) {
+  } else if (sizeRatio > 0.80) {
     guidance = 'Aléjate un poco de la cámara';
-  } else if (centerOffset > 0.46) {
+  } else if (centerOffset > 0.50) {
     guidance = 'Centra tu rostro en el círculo';
   }
 
@@ -192,6 +255,8 @@ export async function detectFacePoseFast(
     pitch,
     sizeRatio,
     centerOffset,
+    brightness,
+    isLowLight,
     isAligned: guidance === null,
     guidance,
   };
@@ -201,11 +266,12 @@ export interface DetectedFaceResult {
   descriptor: number[];
   box: { x: number; y: number; width: number; height: number };
   score: number;
+  isLowLight: boolean;
 }
 
 /**
- * Extracts a 128-D facial biometric descriptor from a crisp video frame.
- * Uses inputSize 224 for ~2x faster inference on mobile/iPad with high accuracy.
+ * Extracts a high-precision 128-D face descriptor using full 68-point landmarks
+ * and automatic low-light normalization.
  */
 export async function detectSingleFaceDescriptor(
   input: HTMLVideoElement | HTMLCanvasElement | HTMLImageElement
@@ -213,14 +279,23 @@ export async function detectSingleFaceDescriptor(
   await ensureFaceModelsLoaded();
   const faceapi = await getFaceApi();
 
+  let source: HTMLVideoElement | HTMLCanvasElement | HTMLImageElement = input;
+  let isLowLight = false;
+
+  if (input instanceof HTMLVideoElement) {
+    const prepped = prepareFrameForRecognition(input);
+    source = prepped.source;
+    isLowLight = prepped.isLowLight;
+  }
+
   const options = new faceapi.TinyFaceDetectorOptions({
-    inputSize: 224,
-    scoreThreshold: 0.5,
+    inputSize: 256,
+    scoreThreshold: 0.48,
   });
 
   const detection = await faceapi
-    .detectSingleFace(input, options)
-    .withFaceLandmarks(true)
+    .detectSingleFace(source, options)
+    .withFaceLandmarks(false)
     .withFaceDescriptor();
 
   if (!detection) return null;
@@ -230,6 +305,7 @@ export async function detectSingleFaceDescriptor(
     descriptor: Array.from(detection.descriptor),
     box: { x, y, width, height },
     score: detection.detection.score,
+    isLowLight,
   };
 }
 
@@ -243,6 +319,31 @@ export function euclideanDistance(a: number[], b: number[]): number {
   return Math.sqrt(sum);
 }
 
+/**
+ * Computes the average (centroid) embedding of multiple face samples and prepends it
+ * to the descriptor array for dramatically cleaner real-world recognition.
+ */
+export function buildEnrolledDescriptors(samples: number[][]): number[][] {
+  const valid = samples.filter((s) => Array.isArray(s) && s.length === 128);
+  if (valid.length <= 1) return valid;
+
+  const centroid = new Array<number>(128).fill(0);
+  for (const s of valid) {
+    for (let i = 0; i < 128; i++) {
+      centroid[i] += s[i];
+    }
+  }
+  for (let i = 0; i < 128; i++) {
+    centroid[i] = Number((centroid[i] / valid.length).toFixed(6));
+  }
+
+  // Filter out any outlier sample far from the centroid (> 0.55)
+  const cleanSamples = valid.filter((s) => euclideanDistance(s, centroid) <= 0.55);
+  const kept = cleanSamples.length > 0 ? cleanSamples : valid;
+
+  return [centroid, ...kept.map((s) => s.map((v) => Number(v.toFixed(6))))];
+}
+
 export interface EnrolledFaceCandidate {
   id: string;
   full_name: string;
@@ -254,14 +355,21 @@ export interface FaceMatchResult {
   employeeName: string;
   distance: number;
   confidence: number; // 0 to 1
+  isInstantCertain: boolean; // true if distance <= 0.44 (no need to wait for 2nd frame)
 }
 
+/**
+ * Matches a 128-D face probe against all enrolled employees using:
+ * - Best-of-samples + centroid distance (blended score)
+ * - Separation margin guard when multiple employees are enrolled
+ * - Instant certainty tier (<= 0.44) vs 2-frame confirmation tier (<= 0.54)
+ */
 export function matchFaceDescriptor(
   probe: number[],
   candidates: EnrolledFaceCandidate[],
-  threshold: number = 0.50
+  threshold: number = 0.54
 ): FaceMatchResult | null {
-  let bestMatch: FaceMatchResult | null = null;
+  const scored: Array<{ id: string; name: string; distance: number }> = [];
 
   for (const candidate of candidates) {
     if (!candidate.descriptors || !Array.isArray(candidate.descriptors)) continue;
@@ -270,26 +378,62 @@ export function matchFaceDescriptor(
       ? (candidate.descriptors as number[][])
       : [candidate.descriptors as unknown as number[]];
 
-    let minDistForCandidate = Infinity;
-    for (const sample of samples) {
-      if (!Array.isArray(sample) || sample.length !== 128) continue;
+    const validSamples = samples.filter((s) => Array.isArray(s) && s.length === 128);
+    if (validSamples.length === 0) continue;
+
+    let minDist = Infinity;
+    let sumTop2 = 0;
+    const distances: number[] = [];
+
+    for (const sample of validSamples) {
       const d = euclideanDistance(probe, sample);
-      if (d < minDistForCandidate) minDistForCandidate = d;
+      distances.push(d);
+      if (d < minDist) minDist = d;
     }
 
-    if (minDistForCandidate <= threshold) {
-      if (!bestMatch || minDistForCandidate < bestMatch.distance) {
-        bestMatch = {
-          employeeId: candidate.id,
-          employeeName: candidate.full_name,
-          distance: minDistForCandidate,
-          confidence: Math.max(0.4, Math.min(0.99, Number((1 - minDistForCandidate * 0.75).toFixed(4)))),
-        };
-      }
+    // Compute live centroid distance if candidate has multiple samples (backward compatible with older enrollments!)
+    if (validSamples.length >= 2) {
+      distances.sort((a, b) => a - b);
+      sumTop2 = (distances[0] + distances[1]) / 2;
+    } else {
+      sumTop2 = minDist;
     }
+
+    // Blend best single match (65%) with top-2 average (35%) for rock-solid stability
+    const effectiveDist = minDist * 0.65 + sumTop2 * 0.35;
+    scored.push({
+      id: candidate.id,
+      name: candidate.full_name,
+      distance: effectiveDist,
+    });
   }
 
-  return bestMatch;
+  if (scored.length === 0) return null;
+  scored.sort((a, b) => a.distance - b.distance);
+
+  const best = scored[0];
+  const second = scored[1];
+
+  if (best.distance > threshold) return null;
+
+  // Margin guard: if 2+ employees are close in score and best isn't ultra-certain, avoid mix-up
+  if (second && best.distance > 0.39 && second.distance - best.distance < 0.045) {
+    return null;
+  }
+
+  // Intuitive percentage mapping: 0.30 -> 97%, 0.44 -> 88%, 0.54 -> 78%
+  const confidence = Math.max(
+    0.60,
+    Math.min(0.99, Number((1.16 - best.distance * 0.68).toFixed(4)))
+  );
+
+  return {
+    employeeId: best.id,
+    employeeName: best.name,
+    distance: best.distance,
+    confidence,
+    isInstantCertain: best.distance <= 0.44,
+  };
 }
 
 /**

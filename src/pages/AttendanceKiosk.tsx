@@ -113,6 +113,8 @@ const AttendanceKiosk: React.FC = () => {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState('Cargando cámara y modelos de IA...');
   const [faceInFrame, setFaceInFrame] = useState(false);
+  const [ringProgress, setRingProgress] = useState(0); // 0..60 lit radial ticks
+  const [lowLightWarn, setLowLightWarn] = useState(false);
   const [feedback, setFeedback] = useState<PunchFeedback | null>(null);
   const [clockText, setClockText] = useState(() => format(new Date(), 'hh:mm:ss a'));
 
@@ -243,15 +245,20 @@ const AttendanceKiosk: React.FC = () => {
       }));
 
     const scanLoop = async () => {
+      let pendingId: string | null = null;
+      let pendingHits = 0;
+      let pendingAt = 0;
+
       while (!cancelled) {
         const video = videoRef.current;
         if (!video || video.readyState < 2 || isScanningRef.current) {
-          await new Promise((r) => setTimeout(r, 120));
+          await new Promise((r) => setTimeout(r, 100));
           continue;
         }
 
         if (enrolledCandidates.length === 0) {
           setFaceInFrame(false);
+          setRingProgress(0);
           setStatusMessage('Sin rostros registrados aún. Toca "Registrar Rostro" arriba.');
           await new Promise((r) => setTimeout(r, 600));
           continue;
@@ -259,53 +266,90 @@ const AttendanceKiosk: React.FC = () => {
 
         isScanningRef.current = true;
         try {
-          // Stage 1: Ultra-fast face presence & alignment (~15ms)
+          // Stage 1: Fast face presence, alignment & low-light check (~20ms)
           const pose = await detectFacePoseFast(video);
           if (cancelled) break;
 
           if (!pose) {
+            pendingId = null;
+            pendingHits = 0;
             setFaceInFrame(false);
+            setRingProgress(0);
+            setLowLightWarn(false);
             setStatusMessage('Mira a la cámara para marcar Entrada o Salida');
-            isScanningRef.current = false;
-            await new Promise((r) => setTimeout(r, 160));
-            continue;
-          }
-
-          setFaceInFrame(true);
-          if (!pose.isAligned && pose.guidance) {
-            setStatusMessage(pose.guidance);
             isScanningRef.current = false;
             await new Promise((r) => setTimeout(r, 140));
             continue;
           }
 
-          // Stage 2: Extract 128-D descriptor only for aligned face
+          setFaceInFrame(true);
+          setLowLightWarn(pose.isLowLight);
+
+          if (!pose.isAligned && pose.guidance) {
+            setRingProgress(14);
+            setStatusMessage(pose.guidance);
+            isScanningRef.current = false;
+            await new Promise((r) => setTimeout(r, 120));
+            continue;
+          }
+
+          // Stage 2: Extract high-precision 128-D descriptor for aligned face
+          setRingProgress(34);
           const detected = await detectSingleFaceDescriptor(video);
           if (cancelled) break;
 
           if (!detected) {
             isScanningRef.current = false;
-            await new Promise((r) => setTimeout(r, 140));
+            await new Promise((r) => setTimeout(r, 110));
             continue;
           }
 
-          const match = matchFaceDescriptor(detected.descriptor, enrolledCandidates, 0.50);
+          const match = matchFaceDescriptor(detected.descriptor, enrolledCandidates, 0.54);
           if (!match) {
+            pendingId = null;
+            pendingHits = 0;
+            setRingProgress(16);
             setStatusMessage('Rostro no reconocido. Si eres nuevo, regístrate arriba.');
             isScanningRef.current = false;
-            await new Promise((r) => setTimeout(r, 320));
+            await new Promise((r) => setTimeout(r, 280));
             continue;
           }
+
+          // Confirm immediately on ultra-certain match (<= 0.44) or after 2 consecutive frames (<= 0.54)
+          const now = Date.now();
+          if (match.isInstantCertain) {
+            pendingId = match.employeeId;
+            pendingHits = 2;
+          } else if (pendingId === match.employeeId && now - pendingAt < 1600) {
+            pendingHits += 1;
+          } else {
+            pendingId = match.employeeId;
+            pendingHits = 1;
+          }
+          pendingAt = now;
+
+          if (pendingHits < 2) {
+            setRingProgress(48);
+            setStatusMessage(`Confirmando: ${match.employeeName}...`);
+            isScanningRef.current = false;
+            await new Promise((r) => setTimeout(r, 80));
+            continue;
+          }
+
+          pendingId = null;
+          pendingHits = 0;
 
           // Client-side cooldown (12s) before hitting server
           const lastLocal = localCooldownRef.current.get(match.employeeId) || 0;
-          if (Date.now() - lastLocal < 12000) {
+          if (now - lastLocal < 12000) {
+            setRingProgress(60);
             isScanningRef.current = false;
-            await new Promise((r) => setTimeout(r, 300));
+            await new Promise((r) => setTimeout(r, 280));
             continue;
           }
-          localCooldownRef.current.set(match.employeeId, Date.now());
+          localCooldownRef.current.set(match.employeeId, now);
 
+          setRingProgress(60);
           const matchedEmp = employees.find((e) => e.id === match.employeeId);
           setStatusMessage(`Reconocido: ${match.employeeName}...`);
 
@@ -361,6 +405,7 @@ const AttendanceKiosk: React.FC = () => {
           await new Promise((r) => setTimeout(r, 3400));
           if (!cancelled) {
             setFeedback(null);
+            setRingProgress(0);
             setStatusMessage('Mira a la cámara para marcar Entrada o Salida');
           }
         } catch (err) {
@@ -515,8 +560,9 @@ const AttendanceKiosk: React.FC = () => {
                     <svg viewBox="0 0 280 280" className="w-full h-full">
                       {Array.from({ length: 60 }).map((_, i) => {
                         const rad = (((i * 360) / 60 - 90) * Math.PI) / 180;
-                        const innerR = faceInFrame ? 118 : 122;
-                        const outerR = faceInFrame ? 134 : 132;
+                        const isLit = i < ringProgress;
+                        const innerR = isLit ? 118 : 122;
+                        const outerR = isLit ? 135 : 132;
                         return (
                           <line
                             key={i}
@@ -524,10 +570,16 @@ const AttendanceKiosk: React.FC = () => {
                             y1={140 + innerR * Math.sin(rad)}
                             x2={140 + outerR * Math.cos(rad)}
                             y2={140 + outerR * Math.sin(rad)}
-                            stroke={faceInFrame ? '#34d399' : 'rgba(255,255,255,0.32)'}
-                            strokeWidth={faceInFrame ? 3 : 2}
+                            stroke={
+                              isLit
+                                ? '#10b981'
+                                : faceInFrame
+                                ? 'rgba(52,211,153,0.45)'
+                                : 'rgba(255,255,255,0.28)'
+                            }
+                            strokeWidth={isLit ? 3.2 : 2}
                             strokeLinecap="round"
-                            style={{ transition: 'stroke 180ms ease, stroke-width 180ms ease' }}
+                            style={{ transition: 'stroke 140ms ease, stroke-width 140ms ease' }}
                           />
                         );
                       })}
@@ -552,7 +604,12 @@ const AttendanceKiosk: React.FC = () => {
 
               {/* Bottom live status pill */}
               {!feedback && !cameraError && (
-                <div className="absolute bottom-4 inset-x-4 flex justify-center">
+                <div className="absolute bottom-4 inset-x-4 flex flex-col items-center gap-1.5">
+                  {lowLightWarn && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-300 text-[11px] font-medium backdrop-blur">
+                      Poca luz detectada · Compensación automática activa
+                    </span>
+                  )}
                   <div className="px-4 py-2 rounded-full bg-black/70 backdrop-blur border border-white/10 text-xs sm:text-sm font-medium text-zinc-100 flex items-center gap-2 shadow-lg">
                     {!cameraReady ? (
                       <Loader2 className="h-4 w-4 animate-spin text-emerald-400 shrink-0" />
