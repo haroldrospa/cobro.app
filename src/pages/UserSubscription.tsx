@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Check, Wallet, Loader2, Upload, DollarSign, CreditCard, ShieldCheck, Landmark, User, Leaf, Star, Building2, X, MessageSquare, Mail, Copy, CheckCircle2, Trash2, AlertTriangle, FileText } from 'lucide-react';
+import { Check, Wallet, Loader2, Upload, DollarSign, CreditCard, ShieldCheck, Landmark, User, Leaf, Star, Building2, X, MessageSquare, Mail, Copy, CheckCircle2, Trash2, AlertTriangle, FileText, ExternalLink } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,6 +17,7 @@ import { useSubscription } from '@/hooks/useSubscription';
 import { useStoreSettings } from '@/hooks/useStoreSettings';
 import { useCompanySettings } from '@/hooks/useCompanySettings';
 import { useOfficialBankAccounts } from '@/hooks/useOfficialBankAccounts';
+import { useMioPaymentLinks, getMioLinkForPlan } from '@/hooks/useMioPaymentLinks';
 import { getDaysRemaining } from '@/lib/utils';
 import { isNativeApp } from '@/utils/platform';
 
@@ -100,6 +101,7 @@ const UserSubscription = () => {
     });
 
     const { activeAccounts } = useOfficialBankAccounts();
+    const { config: mioConfig } = useMioPaymentLinks();
     const [selectedBankId, setSelectedBankId] = useState<string>('');
 
     const currentSelectedAccount = activeAccounts.find(a => a.id === selectedBankId) || activeAccounts[0];
@@ -107,6 +109,9 @@ const UserSubscription = () => {
     const [targetPlan, setTargetPlan] = useState<string | null>(null);
 
     const [isBankModalOpen, setIsBankModalOpen] = useState(false);
+    const [isMioModalOpen, setIsMioModalOpen] = useState(false);
+    const [mioLinkOpened, setMioLinkOpened] = useState(false);
+    const [mioReference, setMioReference] = useState('');
     const [isProcessing, setIsProcessing] = useState(false);
     const [isSuccess, setIsSuccess] = useState(false); // Estado para pantalla de éxito
     const [isAnnual, setIsAnnual] = useState(false);
@@ -240,6 +245,132 @@ const UserSubscription = () => {
         const amt = isAnnual ? plan.annualPrice : plan.price;
         setPaymentAmount(amt.toString());
         setIsBankModalOpen(true);
+    };
+
+    const handleSelectMioPlan = (planId: string, amountNum: number) => {
+        setIsSuccess(false);
+        setTargetPlan(planId);
+        setPaymentAmount(amountNum > 0 ? amountNum.toString() : '840');
+        setPaymentProof(null);
+        setMioReference('');
+        setMioLinkOpened(false);
+        setIsMioModalOpen(true);
+    };
+
+    const activeMioUrlForModal = getMioLinkForPlan(mioConfig, targetPlan || activePlan, isAnnual);
+
+    const handleMioWhatsAppNotification = () => {
+        const planNameToReport = targetPlanDetails?.name || currentPlanDetails?.name || 'Suscripción';
+        const cycleLabel = isAnnual ? 'Anual' : 'Mensual';
+        const finalEmail = (clientEmail || profile?.email || companySettings?.email || '').trim();
+        const finalPhone = (clientPhone || profile?.phone || companySettings?.phone || '').trim();
+        const msg = encodeURIComponent(
+            `¡Hola Harold! Acabo de realizar el pago de mi membresía CobroApp con tarjeta vía MÍO.\n\n` +
+            `🏪 Tienda: ${store?.store_name || 'Mi Tienda'} (${store?.store_code || 'S/C'})\n` +
+            `👤 Titular/Usuario: ${profile?.full_name || 'Usuario'}\n` +
+            (finalPhone ? `📱 Teléfono: ${finalPhone}\n` : '') +
+            (finalEmail ? `✉️ Correo: ${finalEmail}\n` : '') +
+            `📦 Plan: ${planNameToReport} (${cycleLabel})\n` +
+            `💳 Método: Tarjeta (Link de Pago MÍO)\n` +
+            (mioReference.trim() ? `🔖 Referencia MÍO: ${mioReference.trim()}\n` : '') +
+            `💰 Monto: RD$ ${paymentAmount || '---'}\n\n` +
+            `Adjunto mi comprobante de MÍO para activar el plan. ¡Muchas gracias!`
+        );
+        window.open(`https://wa.me/18099175744?text=${msg}`, '_blank');
+    };
+
+    const handleMioPaymentSubmit = async () => {
+        if (!paymentProof && !mioReference.trim()) {
+            toast({
+                title: 'Falta comprobante o referencia',
+                description: 'Adjunta la captura del pago de MÍO o escribe el número de referencia/autorización.',
+                variant: 'destructive',
+            });
+            return;
+        }
+        if (!paymentAmount || isNaN(parseFloat(paymentAmount))) {
+            toast({
+                title: 'Monto inválido',
+                description: 'Verifica el monto pagado antes de enviar.',
+                variant: 'destructive',
+            });
+            return;
+        }
+
+        setIsProcessing(true);
+        try {
+            let filePath = `mio-ref/${store?.id || 'store'}/${Date.now()}_${mioReference.trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'card'}`;
+            let signedProofUrl = '';
+
+            if (paymentProof) {
+                const fileExt = paymentProof.name.split('.').pop();
+                filePath = `${store?.id}/mio_${Date.now()}.${fileExt}`;
+                const { error: uploadError } = await supabase.storage
+                    .from('payment-proofs')
+                    .upload(filePath, paymentProof);
+                if (uploadError) throw uploadError;
+
+                try {
+                    const { data: signedData } = await supabase.storage
+                        .from('payment-proofs')
+                        .createSignedUrl(filePath, 60 * 60 * 24 * 30);
+                    if (signedData?.signedUrl) signedProofUrl = signedData.signedUrl;
+                } catch {
+                    // ignore signed url error
+                }
+            }
+
+            const methodLabel = mioReference.trim()
+                ? `MÍO Tarjeta (Ref: ${mioReference.trim()})`
+                : 'MÍO Tarjeta (Banreservas)';
+
+            const { error: rpcError } = await supabase.rpc('submit_payment_pending', {
+                p_company_id: store?.id,
+                p_amount: parseFloat(paymentAmount),
+                p_currency: 'DOP',
+                p_bank_name: methodLabel,
+                p_proof_url: filePath,
+                p_target_plan_id: targetPlan || activePlan,
+            });
+            if (rpcError) throw rpcError;
+
+            try {
+                const adminEmail = globalAdminSettings?.value || 'romargroup.do@gmail.com';
+                const finalUserEmail = (clientEmail || profile?.email || companySettings?.email || '').trim();
+                const finalUserPhone = (clientPhone || profile?.phone || companySettings?.phone || '').trim();
+
+                await supabase.functions.invoke('send-subscription-notification', {
+                    body: {
+                        adminEmail,
+                        storeName: store?.store_name || 'Sin Nombre',
+                        storeCode: store?.store_code || 'N/A',
+                        planName: `${targetPlanDetails?.name || currentPlanDetails?.name || 'Suscripción'} (${isAnnual ? 'Anual' : 'Mensual'})`,
+                        amount: parseFloat(paymentAmount),
+                        userName: profile?.full_name || 'Usuario',
+                        userEmail: finalUserEmail,
+                        userPhone: finalUserPhone,
+                        proofUrl: signedProofUrl || filePath,
+                        bankName: methodLabel,
+                    },
+                });
+            } catch (emailErr) {
+                console.warn('Error enviando notificación de pago MÍO:', emailErr);
+            }
+
+            setIsSuccess(true);
+            toast({
+                title: '¡Pago con MÍO reportado!',
+                description: 'Verificaremos el pago y activaremos tu membresía en breve.',
+            });
+        } catch (err: any) {
+            toast({
+                title: 'Error reportando pago MÍO',
+                description: err?.message || 'No se pudo enviar el reporte. Puedes enviarlo por WhatsApp.',
+                variant: 'destructive',
+            });
+        } finally {
+            setIsProcessing(false);
+        }
     };
 
     const handleCopy = (text: string, fieldId: string, label: string) => {
@@ -826,6 +957,23 @@ const UserSubscription = () => {
                             </p>
                         ) : (
                             <div className="space-y-2 pt-1">
+                                {activePlan !== 'enterprise' && getMioLinkForPlan(mioConfig, activePlan, isAnnual) && (
+                                    <Button
+                                        className="w-full shadow-md bg-sky-600 hover:bg-sky-500 text-white font-bold h-auto min-h-11 py-2.5 px-3 flex items-center justify-center gap-2 rounded-xl transition-all text-xs sm:text-sm text-center leading-tight whitespace-normal break-words"
+                                        onClick={() => {
+                                            const defaultAmt = currentPlanDetails.price > 0
+                                                ? (isAnnual ? currentPlanDetails.annualPrice : currentPlanDetails.price)
+                                                : 840;
+                                            handleSelectMioPlan(activePlan, defaultAmt);
+                                        }}
+                                    >
+                                        <CreditCard className="h-4 w-4 shrink-0" />
+                                        <span className="text-center font-bold">
+                                            Pagar con Tarjeta (MÍO)
+                                        </span>
+                                    </Button>
+                                )}
+
                                 {activePlan !== 'enterprise' && (
                                     <Button 
                                         className="w-full shadow-md bg-emerald-600 hover:bg-emerald-500 text-white font-bold h-auto min-h-11 py-2.5 px-3 flex items-center justify-center gap-2 rounded-xl transition-all text-xs sm:text-sm text-center leading-tight whitespace-normal break-words"
@@ -925,6 +1073,161 @@ const UserSubscription = () => {
 
                             <div className="p-3 sm:p-4 overflow-y-auto">
                                 {renderBanreservasBankCard()}
+                            </div>
+                        </>
+                    )}
+                </DialogContent>
+            </Dialog>
+
+            {/* Modal de Pago con Tarjeta MÍO */}
+            <Dialog open={isMioModalOpen} onOpenChange={setIsMioModalOpen}>
+                <DialogContent className="w-[96vw] sm:max-w-[520px] p-0 overflow-hidden gap-0 bg-background border-border shadow-2xl max-h-[94vh] flex flex-col rounded-2xl">
+                    {isSuccess ? (
+                        <div className="flex flex-col items-center justify-center py-8 px-6 text-center space-y-4 animate-in zoom-in-50 duration-300">
+                            <div className="h-16 w-16 bg-sky-500/15 rounded-full flex items-center justify-center">
+                                <CheckCircle2 className="h-8 w-8 text-sky-500" />
+                            </div>
+                            <div className="space-y-1 max-w-sm">
+                                <h2 className="text-xl font-black text-foreground">¡Pago con MÍO Reportado!</h2>
+                                <p className="text-xs text-muted-foreground">
+                                    Recibimos la confirmación de tu pago con tarjeta para el <strong>Plan {targetPlanDetails?.name || currentPlanDetails?.name}</strong>.
+                                </p>
+                                <p className="text-[11px] text-muted-foreground font-medium pt-0.5">
+                                    Verificaremos el comprobante y activaremos tu membresía a la mayor brevedad.
+                                </p>
+                            </div>
+                            <div className="flex flex-col sm:flex-row gap-2 w-full mt-2 max-w-xs">
+                                <Button
+                                    className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold h-9 text-xs"
+                                    onClick={handleMioWhatsAppNotification}
+                                >
+                                    <MessageSquare className="h-3.5 w-3.5 mr-1.5" /> Notificar por WhatsApp
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    className="h-9 text-xs"
+                                    onClick={() => {
+                                        setIsMioModalOpen(false);
+                                        window.location.reload();
+                                    }}
+                                >
+                                    Cerrar
+                                </Button>
+                            </div>
+                        </div>
+                    ) : (
+                        <>
+                            <div className="relative overflow-hidden bg-gradient-to-b from-sky-950/75 via-sky-950/25 to-transparent border-b border-sky-500/20 px-6 py-4 flex flex-col items-center text-center shrink-0">
+                                <DialogHeader className="relative z-10 flex flex-col items-center text-center space-y-1">
+                                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-400 text-[10px] font-bold uppercase tracking-wider">
+                                        <CreditCard className="h-3 w-3 text-sky-400" />
+                                        <span>Pago Seguro con Tarjeta · MÍO</span>
+                                    </div>
+                                    <DialogTitle className="text-base sm:text-lg font-black tracking-tight text-white">
+                                        Plan {targetPlanDetails?.name || currentPlanDetails?.name} ({isAnnual ? 'Anual' : 'Mensual'})
+                                    </DialogTitle>
+                                    <DialogDescription className="text-zinc-300 text-xs">
+                                        Monto a pagar: <strong className="text-white font-mono">RD$ {parseFloat(paymentAmount || '0').toLocaleString('en-US')}</strong> · Visa / Mastercard
+                                    </DialogDescription>
+                                </DialogHeader>
+                            </div>
+
+                            <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+                                {/* Paso 1: Abrir link oficial MÍO */}
+                                <div className="p-3.5 rounded-2xl border border-sky-500/30 bg-sky-500/5 space-y-2.5">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-bold text-foreground">Paso 1 · Realiza el pago con tu tarjeta</span>
+                                        <Badge variant="outline" className="text-[10px] border-sky-500/30 text-sky-500">
+                                            MÍO Banreservas
+                                        </Badge>
+                                    </div>
+                                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                                        Se abrirá el enlace seguro de pago de <strong>MÍO</strong> en una pestaña nueva para pagar con tarjeta de crédito o débito.
+                                    </p>
+                                    <Button
+                                        type="button"
+                                        disabled={!activeMioUrlForModal}
+                                        onClick={() => {
+                                            if (activeMioUrlForModal) {
+                                                window.open(activeMioUrlForModal, '_blank', 'noopener,noreferrer');
+                                                setMioLinkOpened(true);
+                                            }
+                                        }}
+                                        className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs sm:text-sm gap-2 shadow-md"
+                                    >
+                                        <CreditCard className="h-4 w-4" />
+                                        <span>Ir a Pagar en MÍO (RD$ {parseFloat(paymentAmount || '0').toLocaleString('en-US')})</span>
+                                        <ExternalLink className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+
+                                {/* Paso 2: Confirmar el pago realizado */}
+                                <div className="p-3.5 rounded-2xl border border-border/70 bg-card space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-bold text-foreground">Paso 2 · Confirma tu pago para activar el plan</span>
+                                        {mioLinkOpened && (
+                                            <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-500 border-emerald-500/30">
+                                                Link abierto
+                                            </Badge>
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <Label className="text-[11px] font-semibold">Número de referencia / autorización MÍO (opcional si subes captura)</Label>
+                                        <Input
+                                            value={mioReference}
+                                            onChange={(e) => setMioReference(e.target.value)}
+                                            placeholder="Ej. 849302 o últimos 4 dígitos"
+                                            className="h-9 text-xs font-mono rounded-xl"
+                                        />
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <Label className="text-[11px] font-semibold">Captura del comprobante MÍO</Label>
+                                        <label className="flex items-center justify-center gap-2 h-11 px-3 rounded-xl border border-dashed border-border hover:border-sky-500/60 bg-muted/20 cursor-pointer transition-colors text-xs text-muted-foreground hover:text-foreground">
+                                            <Upload className="h-4 w-4 text-sky-500 shrink-0" />
+                                            <span className="truncate">
+                                                {paymentProof ? paymentProof.name : 'Subir captura del recibo MÍO'}
+                                            </span>
+                                            <input
+                                                type="file"
+                                                accept="image/*,application/pdf"
+                                                onChange={handleProofUpload}
+                                                className="hidden"
+                                            />
+                                        </label>
+                                    </div>
+
+                                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                                        <Button
+                                            type="button"
+                                            onClick={handleMioPaymentSubmit}
+                                            disabled={isProcessing || (!paymentProof && !mioReference.trim())}
+                                            className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-1.5"
+                                        >
+                                            {isProcessing ? (
+                                                <>
+                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                    Enviando...
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Check className="h-3.5 w-3.5" />
+                                                    Confirmar Pago MÍO
+                                                </>
+                                            )}
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={handleMioWhatsAppNotification}
+                                            className="h-10 rounded-xl text-xs font-semibold gap-1.5 border-emerald-500/35 text-emerald-500 hover:bg-emerald-500/10"
+                                        >
+                                            <MessageSquare className="h-3.5 w-3.5" />
+                                            WhatsApp
+                                        </Button>
+                                    </div>
+                                </div>
                             </div>
                         </>
                     )}
@@ -1095,7 +1398,16 @@ const UserSubscription = () => {
 
                             {/* CTA Action Buttons */}
                             {isEnterprise ? (
-                                <div className="w-full mt-auto">
+                                <div className="w-full mt-auto space-y-2">
+                                    {getMioLinkForPlan(mioConfig, 'enterprise', isAnnual) && (
+                                        <Button
+                                            className="w-full h-11 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 border-0 shadow-lg transition-all active:scale-[0.98]"
+                                            onClick={() => handleSelectMioPlan('enterprise', 3500)}
+                                        >
+                                            <CreditCard className="h-4 w-4 shrink-0" />
+                                            Pagar con Tarjeta (MÍO)
+                                        </Button>
+                                    )}
                                     <Button
                                         className="w-full h-11 bg-[#10b981] hover:bg-[#0bb274] text-white font-bold rounded-xl flex items-center justify-center gap-2 border-0 shadow-lg shadow-emerald-500/10 transition-all active:scale-[0.98]"
                                         onClick={() =>
@@ -1110,7 +1422,22 @@ const UserSubscription = () => {
                                     </Button>
                                 </div>
                             ) : (
-                                <div className="w-full mt-auto">
+                                <div className="w-full mt-auto space-y-2">
+                                    {getMioLinkForPlan(mioConfig, plan.id, isAnnual) && (
+                                        <Button
+                                            className={`w-full h-auto min-h-11 py-2 px-3 font-bold rounded-xl transition-all active:scale-[0.98] text-xs sm:text-sm text-center leading-tight whitespace-normal flex items-center justify-center gap-2 ${
+                                                isPro
+                                                    ? 'bg-emerald-950 text-white hover:bg-emerald-900 border-0 shadow-lg'
+                                                    : 'bg-sky-600 hover:bg-sky-500 text-white border-0 shadow-md'
+                                            }`}
+                                            onClick={() => handleSelectMioPlan(plan.id, isAnnual ? plan.annualPrice : plan.price)}
+                                        >
+                                            <CreditCard className="h-4 w-4 shrink-0" />
+                                            <span>
+                                                {activePlan === plan.id ? 'Renovar con Tarjeta (MÍO)' : 'Pagar con Tarjeta (MÍO)'}
+                                            </span>
+                                        </Button>
+                                    )}
                                     <Button
                                         className={`w-full h-auto min-h-11 py-2 px-3 font-bold rounded-xl transition-all active:scale-[0.98] text-xs sm:text-sm text-center leading-tight whitespace-normal flex items-center justify-center gap-2 ${
                                             activePlan === plan.id

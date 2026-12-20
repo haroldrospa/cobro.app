@@ -16,12 +16,17 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
 import { useUserStore } from "@/hooks/useUserStore";
+import { useSubscription } from "@/hooks/useSubscription";
+import { useMioPaymentLinks, getMioLinkForPlan } from "@/hooks/useMioPaymentLinks";
 import cobroLogo from "@/assets/cobro-logo-dark.png";
 import { isNativeApp } from "@/utils/platform";
 
 export default function SubscriptionExpired() {
   const navigate = useNavigate();
   const { data: storeData } = useUserStore();
+  const { data: subscription } = useSubscription();
+  const { config: mioConfig } = useMioPaymentLinks();
+  const mioUrl = getMioLinkForPlan(mioConfig, subscription?.plan_id || 'basic', false);
   const isNative = isNativeApp();
   const [isOwner, setIsOwner] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -209,6 +214,20 @@ export default function SubscriptionExpired() {
 
               {/* Botones de Acción */}
               <div className="flex flex-col gap-2.5 w-full">
+                {/* Botón Directo Pago con Tarjeta MÍO (si está habilitado) */}
+                {mioUrl && (
+                  <a
+                    href={mioUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-gradient-to-r from-sky-600 via-sky-500 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-sky-500/25 transition-all cursor-pointer"
+                  >
+                    <CreditCard className="w-4 h-4 shrink-0" />
+                    <span>Pagar con Tarjeta (MÍO)</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                )}
+
                 {/* WhatsApp para Enviar Comprobante */}
                 <a
                   href={whatsappUrl}

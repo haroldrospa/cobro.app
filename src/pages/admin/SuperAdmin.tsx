@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { usePlatformAdmin } from "@/hooks/usePlatformAdmin";
 import { OfficialBankAccountsSettings } from "@/components/admin/OfficialBankAccountsSettings";
+import { MioPaymentLinksSettings } from "@/components/admin/MioPaymentLinksSettings";
 import { AlanubeMasterSettings } from "@/components/admin/AlanubeMasterSettings";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -2614,6 +2615,9 @@ const SuperAdmin = () => {
 
                     {/* CONFIGURACIÓN DEL TOKEN MAESTRO DE ALANUBE (FACTURACIÓN ELECTRÓNICA E-CF) */}
                     <AlanubeMasterSettings />
+
+                    {/* CONFIGURACIÓN DE LINKS DE PAGO CON TARJETA MÍO */}
+                    <MioPaymentLinksSettings />
 
                     {/* CONFIGURACIÓN Y VISUALIZACIÓN DE CUENTAS BANCARIAS OFICIALES */}
                     <OfficialBankAccountsSettings />
