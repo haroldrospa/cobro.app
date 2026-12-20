@@ -339,18 +339,41 @@ const AttendanceKiosk: React.FC = () => {
           pendingId = null;
           pendingHits = 0;
 
-          // Client-side cooldown (12s) before hitting server
+          // Protección anti-doble ponche de 10 minutos (600,000 ms) verificando también el estado real del empleado
+          const COOLDOWN_MS = 10 * 60 * 1000;
+          const matchedEmp = employees.find((e) => e.id === match.employeeId);
           const lastLocal = localCooldownRef.current.get(match.employeeId) || 0;
-          if (now - lastLocal < 12000) {
+          const lastServerLog = recentLogs.find((l) => l.profile_id === match.employeeId);
+          const lastServerMs = lastServerLog
+            ? new Date(lastServerLog.clock_out || lastServerLog.clock_in).getTime()
+            : matchedEmp?.open_clock_in
+            ? new Date(matchedEmp.open_clock_in).getTime()
+            : 0;
+          const lastEventMs = Math.max(lastLocal, lastServerMs);
+
+          if (lastEventMs > 0 && now - lastEventMs < COOLDOWN_MS) {
+            const minsLeft = Math.max(1, Math.ceil((COOLDOWN_MS - (now - lastEventMs)) / 60000));
+            const lastTimeStr = format(new Date(lastEventMs), 'hh:mm a');
+            if (soundEnabled) playFeedbackTone('warn');
             setRingProgress(60);
+            setFeedback({
+              type: 'info',
+              employeeName: match.employeeName,
+              message: 'YA PONCHASTE',
+              subtext: `Último marcaje a las ${lastTimeStr} · Espera ${minsLeft} min para volver a marcar`,
+              avatar: matchedEmp?.avatar_preview,
+            });
+            await new Promise((r) => setTimeout(r, 3200));
+            if (!cancelled) {
+              setFeedback(null);
+              setRingProgress(0);
+              setStatusMessage('Mira a la cámara para marcar Entrada o Salida');
+            }
             isScanningRef.current = false;
-            await new Promise((r) => setTimeout(r, 280));
             continue;
           }
-          localCooldownRef.current.set(match.employeeId, now);
 
           setRingProgress(60);
-          const matchedEmp = employees.find((e) => e.id === match.employeeId);
           setStatusMessage(`Reconocido: ${match.employeeName}...`);
 
           const { data: res, error } = await (supabase.rpc('kiosk_punch_attendance' as any, {
@@ -379,17 +402,19 @@ const AttendanceKiosk: React.FC = () => {
               avatar: matchedEmp?.avatar_preview,
             });
           } else if (res?.action === 'clock_in') {
+            localCooldownRef.current.set(match.employeeId, Date.now());
             if (soundEnabled) playFeedbackTone('in');
             navigator.vibrate?.([20, 40, 60]);
             setFeedback({
               type: 'clock_in',
               employeeName: res.employee_name,
               message: 'ENTRADA REGISTRADA',
-              subtext: `${format(new Date(res.clock_in), 'hh:mm a')} · Coincidencia ${Math.round(match.confidence * 100)}%`,
+              subtext: `Bienvenido/a · ${format(new Date(res.clock_in), 'hh:mm a')}`,
               avatar: matchedEmp?.avatar_preview,
             });
             fetchBundle();
           } else if (res?.action === 'clock_out') {
+            localCooldownRef.current.set(match.employeeId, Date.now());
             if (soundEnabled) playFeedbackTone('out');
             navigator.vibrate?.([20, 40, 60]);
             setFeedback({
@@ -421,7 +446,7 @@ const AttendanceKiosk: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [cameraReady, bundleError, enrollingEmp, employees, token, punchMode, soundEnabled, fetchBundle]);
+  }, [cameraReady, bundleError, enrollingEmp, employees, recentLogs, token, punchMode, soundEnabled, fetchBundle]);
 
   const enrolledCount = employees.filter((e) => e.has_face).length;
 

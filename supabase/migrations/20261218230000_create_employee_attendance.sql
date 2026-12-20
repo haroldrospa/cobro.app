@@ -335,19 +335,21 @@ BEGIN
     RETURN jsonb_build_object('error', 'Empleado no encontrado o inactivo en este comercio.');
   END IF;
 
-  -- Protección anti-doble marcaje (cooldown de 45 segundos)
+  -- Protección anti-doble marcaje (cooldown mínimo de 10 minutos = 600 segundos)
   SELECT MAX(COALESCE(clock_out, clock_in))
     INTO v_last_event_at
     FROM public.employee_attendance
    WHERE store_id = v_store_id
      AND profile_id = p_profile_id;
 
-  IF v_last_event_at IS NOT NULL AND EXTRACT(EPOCH FROM (v_now - v_last_event_at)) < 45 THEN
+  IF v_last_event_at IS NOT NULL AND EXTRACT(EPOCH FROM (v_now - v_last_event_at)) < 600 THEN
     RETURN jsonb_build_object(
       'cooldown', true,
       'employee_name', v_employee_name,
-      'seconds_remaining', CEIL(45 - EXTRACT(EPOCH FROM (v_now - v_last_event_at)))::INTEGER,
-      'message', v_employee_name || ' ya marcó hace unos segundos.'
+      'minutes_remaining', GREATEST(1, CEIL((600 - EXTRACT(EPOCH FROM (v_now - v_last_event_at))) / 60.0)::INTEGER),
+      'message', v_employee_name || ' ya ponchó recientemente. Espera ' ||
+        GREATEST(1, CEIL((600 - EXTRACT(EPOCH FROM (v_now - v_last_event_at))) / 60.0)::INTEGER) ||
+        ' min para volver a marcar.'
     );
   END IF;
 

@@ -8,9 +8,8 @@ import {
   X,
   LogIn,
   LogOut,
-  Sun,
+  Clock,
   ScanFace,
-  Undo2,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -40,20 +39,21 @@ interface FacePunchScannerDialogProps {
     recordId?: string;
     confidence: number;
   }) => Promise<void>;
-  onUndoLastPunch?: (recordId: string) => Promise<void>;
 }
 
 type PunchPhase = 'loading' | 'scanning' | 'confirming' | 'result' | 'error';
 
 interface PunchResultState {
-  action: 'clock_in' | 'clock_out' | 'info';
+  action: 'clock_in' | 'clock_out' | 'cooldown';
   employeeName: string;
   avatar: string | null;
+  title: string;
   subtitle: string;
-  confidencePct?: number;
 }
 
 const TICK_COUNT = 60;
+// Tiempo mínimo entre un ponche y el siguiente para el mismo empleado (10 minutos)
+const PUNCH_COOLDOWN_MS = 10 * 60 * 1000;
 
 function playPunchChime(kind: 'in' | 'out' | 'warn') {
   try {
@@ -73,7 +73,7 @@ function playPunchChime(kind: 'in' | 'out' | 'warn') {
       osc.frequency.setValueAtTime(880, ctx.currentTime);
       osc.frequency.setValueAtTime(587.33, ctx.currentTime + 0.1);
     } else {
-      osc.frequency.setValueAtTime(340, ctx.currentTime);
+      osc.frequency.setValueAtTime(420, ctx.currentTime);
     }
 
     gain.gain.setValueAtTime(0.11, ctx.currentTime);
@@ -94,22 +94,17 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const runIdRef = useRef(0);
-  const cooldownRef = useRef<Map<string, number>>(new Map());
+  // Cooldown local en memoria (respaldado además por el último marcaje real en BD)
+  const localPunchTimeRef = useRef<Map<string, number>>(new Map());
   const summariesRef = useRef(summaries);
   summariesRef.current = summaries;
 
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
-  const [punchMode, setPunchMode] = useState<'auto' | 'clock_in' | 'clock_out'>('auto');
-  const punchModeRef = useRef(punchMode);
-  punchModeRef.current = punchMode;
-
   const [phase, setPhase] = useState<PunchPhase>('loading');
-  const [headline, setHeadline] = useState('Iniciando cámara...');
-  const [subline, setSubline] = useState('Preparando reconocimiento facial');
-  const [lowLightWarn, setLowLightWarn] = useState(false);
+  const [headline, setHeadline] = useState('Abriendo cámara...');
+  const [subline, setSubline] = useState('Un momento por favor');
   const [litCount, setLitCount] = useState(0);
   const [result, setResult] = useState<PunchResultState | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const enrolledCount = useMemo(
     () => summaries.filter((s) => Boolean(s.faceProfile?.descriptors?.length)).length,
@@ -133,13 +128,11 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
       const myRun = ++runIdRef.current;
       const isCancelled = () => runIdRef.current !== myRun;
 
-      setErrorMsg(null);
       setResult(null);
       setPhase('loading');
       setLitCount(0);
-      setLowLightWarn(false);
-      setHeadline('Activando Face ID');
-      setSubline('Iniciando cámara y motor de precisión...');
+      setHeadline('Abriendo cámara...');
+      setSubline('Preparando ponchador facial');
 
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
@@ -175,9 +168,8 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
 
         setPhase('scanning');
         setHeadline('Mira a la cámara para ponchar');
-        setSubline('Reconocimiento automático de Entrada y Salida');
+        setSubline('Detecta entrada y salida automáticamente');
 
-        // Temporal voting state for rock-solid accuracy (zero false positives)
         let pendingId: string | null = null;
         let pendingHits = 0;
         let pendingAt = 0;
@@ -200,13 +192,13 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
 
           if (candidates.length === 0) {
             setLitCount(0);
-            setHeadline('Sin rostros registrados');
-            setSubline('Primero registra el rostro de al menos un empleado en la pestaña Registro Facial.');
+            setHeadline('No hay rostros registrados');
+            setSubline('Registra primero los rostros en la pestaña "Registro Facial"');
             await new Promise((r) => setTimeout(r, 500));
             continue;
           }
 
-          // Stage 1: Fast pose & lighting check (~20ms)
+          // Fase 1: Verificar presencia y centrado (~20ms)
           const pose = await detectFacePoseFast(video);
           if (isCancelled()) return;
 
@@ -214,25 +206,22 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
             pendingId = null;
             pendingHits = 0;
             setLitCount(0);
-            setLowLightWarn(false);
             setPhase('scanning');
             setHeadline('Mira a la cámara para ponchar');
             setSubline('Coloca tu rostro dentro del círculo');
-            await new Promise((r) => setTimeout(r, 130));
+            await new Promise((r) => setTimeout(r, 140));
             continue;
           }
-
-          setLowLightWarn(pose.isLowLight);
 
           if (!pose.isAligned && pose.guidance) {
             setLitCount(12);
             setHeadline(pose.guidance);
-            setSubline(pose.isLowLight ? 'Poca luz detectada · Acércate a una fuente de luz' : 'Alinea tu rostro en el centro');
+            setSubline('Mantén tu rostro de frente');
             await new Promise((r) => setTimeout(r, 110));
             continue;
           }
 
-          // Face aligned -> sweep ring while running precision 128-D recognition
+          // Fase 2: Reconocer rostro
           setLitCount(32);
           const extracted = await detectSingleFaceDescriptor(video);
           if (isCancelled()) return;
@@ -246,14 +235,14 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
           if (!match) {
             pendingId = null;
             pendingHits = 0;
-            setLitCount(15);
+            setLitCount(14);
             setHeadline('Rostro no reconocido');
-            setSubline('Asegúrate de tener buena luz o registra este rostro primero');
+            setSubline('Acércate un poco o registra tu rostro primero');
             await new Promise((r) => setTimeout(r, 260));
             continue;
           }
 
-          // Confirm either immediately (distance <= 0.44) or on 2 consecutive matching frames within 1.5s
+          // Confirmación rápida (1 fotograma si es ultra-claro o 2 fotogramas seguidos)
           const now = Date.now();
           if (match.isInstantCertain) {
             pendingId = match.employeeId;
@@ -270,51 +259,41 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
             setPhase('confirming');
             setLitCount(48);
             setHeadline(match.employeeName);
-            setSubline('Confirmando identidad...');
+            setSubline('Verificando...');
             await new Promise((r) => setTimeout(r, 80));
             continue;
           }
 
-          // Reset voting before punching
           pendingId = null;
           pendingHits = 0;
 
-          // Check 30s local anti-double-punch cooldown
-          const lastPunchAt = cooldownRef.current.get(match.employeeId) || 0;
           const empSummary = currentSummaries.find((s) => s.employee.id === match.employeeId);
-          if (now - lastPunchAt < 30000) {
-            const secs = Math.ceil((30000 - (now - lastPunchAt)) / 1000);
-            playPunchChime('warn');
-            setLitCount(TICK_COUNT);
-            setPhase('result');
-            setResult({
-              action: 'info',
-              employeeName: match.employeeName,
-              avatar: empSummary?.faceProfile?.avatar_preview || null,
-              subtitle: `Ya ponchó hace unos segundos (espera ${secs}s)`,
-            });
-            await new Promise((r) => setTimeout(r, 2200));
-            if (isCancelled()) return;
-            setResult(null);
-            setPhase('scanning');
-            setLitCount(0);
-            continue;
-          }
-
-          const modeNow = punchModeRef.current;
           const openShift = empSummary?.openShift || null;
 
-          if (openShift && modeNow === 'clock_in') {
+          // Verificar protección de 10 minutos usando TANTO la memoria local como el último marcaje real en BD
+          const lastLocalMs = localPunchTimeRef.current.get(match.employeeId) || 0;
+          const lastDbMs = empSummary?.lastActivityAt
+            ? new Date(empSummary.lastActivityAt).getTime()
+            : 0;
+          const lastPunchMs = Math.max(lastLocalMs, lastDbMs);
+          const elapsedSinceLast = now - lastPunchMs;
+
+          if (lastPunchMs > 0 && elapsedSinceLast < PUNCH_COOLDOWN_MS) {
+            const minsLeft = Math.max(1, Math.ceil((PUNCH_COOLDOWN_MS - elapsedSinceLast) / 60000));
+            const lastTimeLabel = format(new Date(lastPunchMs), 'hh:mm a');
             playPunchChime('warn');
             setLitCount(TICK_COUNT);
             setPhase('result');
             setResult({
-              action: 'info',
+              action: 'cooldown',
               employeeName: match.employeeName,
               avatar: empSummary?.faceProfile?.avatar_preview || null,
-              subtitle: `Ya tiene una entrada abierta desde las ${format(new Date(openShift.clock_in), 'hh:mm a')}`,
+              title: 'Ya ponchaste',
+              subtitle: openShift
+                ? `Entrada registrada a las ${lastTimeLabel} · Espera ${minsLeft} min para marcar salida`
+                : `Salida registrada a las ${lastTimeLabel} · Espera ${minsLeft} min para volver a marcar`,
             });
-            await new Promise((r) => setTimeout(r, 2400));
+            await new Promise((r) => setTimeout(r, 3200));
             if (isCancelled()) return;
             setResult(null);
             setPhase('scanning');
@@ -322,29 +301,11 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
             continue;
           }
 
-          if (!openShift && modeNow === 'clock_out') {
-            playPunchChime('warn');
-            setLitCount(TICK_COUNT);
-            setPhase('result');
-            setResult({
-              action: 'info',
-              employeeName: match.employeeName,
-              avatar: empSummary?.faceProfile?.avatar_preview || null,
-              subtitle: 'No tiene una entrada abierta para marcar salida',
-            });
-            await new Promise((r) => setTimeout(r, 2400));
-            if (isCancelled()) return;
-            setResult(null);
-            setPhase('scanning');
-            setLitCount(0);
-            continue;
-          }
-
-          // Execute the punch!
+          // Ejecutar ponche (Entrada o Salida automática)
           setLitCount(TICK_COUNT);
           setPhase('confirming');
           setHeadline(match.employeeName);
-          setSubline(openShift ? 'Registrando salida...' : 'Registrando entrada...');
+          setSubline(openShift ? 'Marcando salida...' : 'Marcando entrada...');
 
           const targetAction = openShift ? 'clock_out' : 'clock_in';
           try {
@@ -356,24 +317,28 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
             });
 
             if (isCancelled()) return;
-            cooldownRef.current.set(match.employeeId, Date.now());
+            localPunchTimeRef.current.set(match.employeeId, Date.now());
             navigator.vibrate?.([20, 40, 60]);
             playPunchChime(targetAction === 'clock_in' ? 'in' : 'out');
 
             const workedMins = openShift ? getLiveDurationMinutes(openShift, Date.now()) : 0;
+            const firstName = match.employeeName.split(' ')[0];
             setPhase('result');
             setResult({
               action: targetAction,
               employeeName: match.employeeName,
               avatar: empSummary?.faceProfile?.avatar_preview || null,
+              title:
+                targetAction === 'clock_in'
+                  ? `¡Bienvenido/a, ${firstName}!`
+                  : `¡Hasta luego, ${firstName}!`,
               subtitle:
                 targetAction === 'clock_in'
-                  ? `Entrada · ${format(new Date(), 'hh:mm a')}`
-                  : `Salida · Turno de ${formatMinutesToHours(workedMins)}`,
-              confidencePct: Math.round(match.confidence * 100),
+                  ? `Entrada registrada · ${format(new Date(), 'hh:mm a')}`
+                  : `Salida · ${format(new Date(), 'hh:mm a')} · Trabajó ${formatMinutesToHours(workedMins)}`,
             });
 
-            await new Promise((r) => setTimeout(r, 3000));
+            await new Promise((r) => setTimeout(r, 3400));
             if (isCancelled()) return;
             setResult(null);
             setPhase('scanning');
@@ -385,12 +350,13 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
             playPunchChime('warn');
             setPhase('result');
             setResult({
-              action: 'info',
+              action: 'cooldown',
               employeeName: match.employeeName,
               avatar: empSummary?.faceProfile?.avatar_preview || null,
-              subtitle: punchErr?.message || 'Error al registrar el ponche',
+              title: 'No se pudo marcar',
+              subtitle: punchErr?.message || 'Error al guardar el ponche',
             });
-            await new Promise((r) => setTimeout(r, 2600));
+            await new Promise((r) => setTimeout(r, 2800));
             if (isCancelled()) return;
             setResult(null);
             setPhase('scanning');
@@ -401,11 +367,10 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
         if (isCancelled()) return;
         const msg =
           err?.name === 'NotAllowedError'
-            ? 'Permiso de cámara denegado. Activa el permiso en tu navegador e intenta de nuevo.'
+            ? 'Permiso de cámara denegado. Activa la cámara en tu navegador e intenta de nuevo.'
             : err?.name === 'NotFoundError'
-            ? 'No se encontró cámara en este dispositivo. Usa "Conectar Cámara Móvil" con un celular.'
+            ? 'No se encontró cámara en este equipo. Usa "Conectar Cámara Móvil" con tu celular.'
             : err?.message || 'Error al iniciar la cámara.';
-        setErrorMsg(msg);
         setPhase('error');
         setHeadline('Cámara no disponible');
         setSubline(msg);
@@ -430,35 +395,16 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
         hideCloseButton
         className="max-w-sm w-[calc(100%-1.5rem)] bg-zinc-950 text-white border border-zinc-800/90 rounded-[28px] p-5 shadow-2xl overflow-hidden gap-0"
       >
-        <DialogTitle className="sr-only">Ponchar Asistencia con Rostro</DialogTitle>
+        <DialogTitle className="sr-only">Ponchar Asistencia</DialogTitle>
         <DialogDescription className="sr-only">
-          Escáner biométrico facial para marcar entrada y salida de empleados
+          Mira a la cámara para marcar entrada o salida automáticamente
         </DialogDescription>
 
-        {/* Top bar: Mode selector + camera switch + close */}
+        {/* Cabecera limpia y sencilla */}
         <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="flex bg-zinc-900 border border-zinc-800 p-0.5 rounded-xl gap-0.5">
-            {(
-              [
-                { id: 'auto', label: 'Auto' },
-                { id: 'clock_in', label: 'Entrada' },
-                { id: 'clock_out', label: 'Salida' },
-              ] as const
-            ).map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setPunchMode(m.id)}
-                className={cn(
-                  'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors',
-                  punchMode === m.id
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-zinc-400 hover:text-zinc-100'
-                )}
-              >
-                {m.label}
-              </button>
-            ))}
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-100">
+            <ScanFace className="h-3.5 w-3.5 text-emerald-400" />
+            <span>Ponchador Facial</span>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -483,8 +429,8 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
           </div>
         </div>
 
-        {/* Apple Face ID Circular Scanner */}
-        <div className="relative mx-auto w-[276px] h-[276px] flex items-center justify-center my-1">
+        {/* Anillo circular estilo Apple Face ID */}
+        <div className="relative mx-auto w-[272px] h-[272px] flex items-center justify-center my-1">
           <svg viewBox="0 0 280 280" className="absolute inset-0 w-full h-full pointer-events-none">
             {Array.from({ length: TICK_COUNT }).map((_, i) => {
               const angle = (i * 360) / TICK_COUNT - 90;
@@ -496,7 +442,7 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
               const strokeColor =
                 result?.action === 'clock_out'
                   ? '#3b82f6'
-                  : result?.action === 'info'
+                  : result?.action === 'cooldown'
                   ? '#f59e0b'
                   : isLit
                   ? '#10b981'
@@ -520,12 +466,12 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
 
           <div
             className={cn(
-              'relative w-[224px] h-[224px] rounded-full overflow-hidden bg-zinc-900 border-2 transition-all duration-300',
+              'relative w-[222px] h-[222px] rounded-full overflow-hidden bg-zinc-900 border-2 transition-all duration-300',
               result?.action === 'clock_in'
                 ? 'border-emerald-500 shadow-[0_0_40px_rgba(16,185,129,0.5)]'
                 : result?.action === 'clock_out'
                 ? 'border-blue-500 shadow-[0_0_40px_rgba(59,130,246,0.5)]'
-                : result?.action === 'info'
+                : result?.action === 'cooldown'
                 ? 'border-amber-500'
                 : litCount >= 32
                 ? 'border-emerald-400/70'
@@ -556,14 +502,13 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
               </div>
             )}
 
-            {/* Instant Result Overlay inside circle */}
             {phase === 'result' && result && (
               <div
                 className={cn(
                   'absolute inset-0 backdrop-blur-sm flex flex-col items-center justify-center gap-2 p-4 text-center animate-in fade-in zoom-in-90 duration-200',
                   result.action === 'clock_in' && 'bg-emerald-950/85',
                   result.action === 'clock_out' && 'bg-blue-950/85',
-                  result.action === 'info' && 'bg-amber-950/85'
+                  result.action === 'cooldown' && 'bg-amber-950/85'
                 )}
               >
                 {result.avatar ? (
@@ -579,7 +524,7 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
                     ) : result.action === 'clock_out' ? (
                       <LogOut className="h-7 w-7 text-blue-300" />
                     ) : (
-                      <Check className="h-7 w-7 text-amber-300" />
+                      <Clock className="h-7 w-7 text-amber-300" />
                     )}
                   </div>
                 )}
@@ -589,47 +534,45 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
                     'text-[10px] font-bold border-0 px-2.5 py-0.5',
                     result.action === 'clock_in' && 'bg-emerald-500 text-zinc-950',
                     result.action === 'clock_out' && 'bg-blue-500 text-white',
-                    result.action === 'info' && 'bg-amber-500 text-zinc-950'
+                    result.action === 'cooldown' && 'bg-amber-500 text-zinc-950'
                   )}
                 >
                   {result.action === 'clock_in'
                     ? 'ENTRADA'
                     : result.action === 'clock_out'
                     ? 'SALIDA'
-                    : 'AVISO'}
+                    : 'YA REGISTRADO'}
                 </Badge>
               </div>
             )}
           </div>
         </div>
 
-        {/* Status copy */}
+        {/* Texto claro y sencillo */}
         <div className="text-center space-y-1 mt-3 min-h-[60px] flex flex-col justify-center">
           <h3
             className={cn(
-              'text-base font-bold tracking-tight',
+              'text-lg font-bold tracking-tight',
               result?.action === 'clock_in'
                 ? 'text-emerald-400'
                 : result?.action === 'clock_out'
                 ? 'text-blue-400'
-                : result?.action === 'info'
+                : result?.action === 'cooldown'
                 ? 'text-amber-400'
                 : phase === 'error'
                 ? 'text-red-400'
                 : 'text-white'
             )}
           >
-            {result ? result.employeeName : headline}
+            {result ? result.title : headline}
           </h3>
           <p className="text-xs text-zinc-400 leading-snug px-2">
-            {result
-              ? `${result.subtitle}${result.confidencePct ? ` · ${result.confidencePct}%` : ''}`
-              : subline}
+            {result ? result.subtitle : subline}
           </p>
         </div>
 
-        {/* Subtle low-light warning or enrolled counter */}
-        <div className="mt-2.5 flex items-center justify-center gap-2">
+        {/* Pie sencillo */}
+        <div className="mt-2.5 flex items-center justify-center">
           {phase === 'error' ? (
             <Button
               type="button"
@@ -637,17 +580,11 @@ export const FacePunchScannerDialog: React.FC<FacePunchScannerDialogProps> = ({
               className="w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold gap-1.5"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Reintentar cámara
+              Intentar de nuevo
             </Button>
-          ) : lowLightWarn && !result ? (
-            <span className="inline-flex items-center gap-1 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1 rounded-full">
-              <Sun className="h-3 w-3" />
-              Compensando poca luz automáticamente
-            </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-500">
-              <ScanFace className="h-3.5 w-3.5 text-emerald-500/80" />
-              {enrolledCount} {enrolledCount === 1 ? 'rostro activo' : 'rostros activos'}
+            <span className="text-[11px] text-zinc-500">
+              {enrolledCount} {enrolledCount === 1 ? 'empleado registrado' : 'empleados registrados'} · Espera mínima: 10 min
             </span>
           )}
         </div>
