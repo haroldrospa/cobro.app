@@ -1,6 +1,6 @@
 import { useState, useRef, FC, ChangeEvent, useEffect, useMemo, useCallback, memo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, Plus, Search, Edit, Trash2, Upload, Download, Hash, Barcode, Tag, DollarSign, AlertTriangle, Printer, Loader2, ImageIcon, Pencil, ChefHat, FlaskConical, RefreshCw, Asterisk, Sparkles, Check, PlusCircle, ChevronDown, ChevronUp, Save, History, FolderCog, Key, Eye, EyeOff, CheckCircle2, XCircle, Settings2, ExternalLink } from 'lucide-react';
+import { Package, Plus, Search, Edit, Trash2, Upload, Download, Hash, Barcode, Tag, DollarSign, AlertTriangle, Printer, Loader2, ImageIcon, Pencil, ChefHat, FlaskConical, RefreshCw, Asterisk, Sparkles, Check, PlusCircle, ChevronDown, ChevronUp, Save, History, FolderCog, Key, Eye, EyeOff, CheckCircle2, XCircle, Settings2, ExternalLink, FileText } from 'lucide-react';
 import { resolveActiveAiApiKey, scanInvoiceStock, testGroqApiKey, cleanAiKey, AiApiKeyTestResult } from '@/utils/aiService';
 import {
   Dialog,
@@ -28,6 +28,7 @@ import { usePlanFeatures } from '@/hooks/usePlanFeatures';
 import { useBusinessType } from '@/hooks/useBusinessType';
 import { ActiveOffersSheet } from '@/components/products/ActiveOffersSheet';
 import { PrintLabelsDialog } from '@/components/products/PrintLabelsDialog';
+import { ExportInventoryPdfDialog } from '@/components/products/ExportInventoryPdfDialog';
 import { ImportProductsDialog } from '@/components/products/ImportProductsDialog';
 import { RestaurantInventoryControl } from '@/components/products/RestaurantInventoryControl';
 import { ManageCategoriesDialog } from '@/components/product-form/ManageCategoriesDialog';
@@ -76,6 +77,7 @@ const Products: FC = () => {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [showLimitDialog, setShowLimitDialog] = useState(false);
   const [showPrintLabelsDialog, setShowPrintLabelsDialog] = useState(false);
+  const [showExportPdfDialog, setShowExportPdfDialog] = useState(false);
 
   // Carga de Stock con IA State
   const [isAIStockOpen, setIsAIStockOpen] = useState(false);
@@ -1413,6 +1415,18 @@ const Products: FC = () => {
     });
   };
 
+  const handleOpenExportPdf = () => {
+    if (products.length === 0) {
+      toast({
+        variant: "destructive",
+        title: "No hay productos",
+        description: "No hay productos para exportar.",
+      });
+      return;
+    }
+    setShowExportPdfDialog(true);
+  };
+
 
   if (isLoading || (products.length === 0 && isFetching)) {
     return (
@@ -1495,7 +1509,11 @@ const Products: FC = () => {
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={handleExportCSV} className="rounded-xl py-2.5 font-bold text-xs uppercase tracking-wider">
                   <Download className="mr-2 h-4 w-4" />
-                  Exportar Productos
+                  Exportar CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={handleOpenExportPdf} className="rounded-xl py-2.5 font-bold text-xs uppercase tracking-wider">
+                  <FileText className="mr-2 h-4 w-4" />
+                  Exportar PDF
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={handleOpenLabels} className="rounded-xl py-2.5 font-bold text-xs uppercase tracking-wider">
                   <Printer className="mr-2 h-4 w-4" />
@@ -2612,6 +2630,24 @@ const Products: FC = () => {
           products={products}
           filteredProductIds={filteredProducts.map(p => p.id)}
           initialSelectedProductId={targetLabelProduct?.id}
+        />
+      )}
+
+      {showExportPdfDialog && (
+        <ExportInventoryPdfDialog
+          open={showExportPdfDialog}
+          onOpenChange={setShowExportPdfDialog}
+          allProducts={products}
+          filteredProducts={filteredProducts}
+          categories={categories}
+          hasActiveFilter={Boolean(selectedCategory !== 'all' || debouncedSearchTerm.trim() || showLowStockOnly)}
+          activeFilterDescription={[
+            currentCategoryName ? `Categoría: ${currentCategoryName}` : null,
+            debouncedSearchTerm.trim() ? `Búsqueda: "${debouncedSearchTerm.trim()}"` : null,
+            showLowStockOnly ? 'Solo stock bajo' : null,
+          ].filter(Boolean).join(' | ')}
+          isLowStockFilterActive={showLowStockOnly}
+          companySettings={companySettings}
         />
       )}
       {/* Diálogo Cargar Stock con IA */}
